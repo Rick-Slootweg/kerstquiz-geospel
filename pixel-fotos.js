@@ -1,0 +1,2 @@
+// Gemaakt door maak-pixel.py uit pixel-bron/. Niet met de hand bewerken.
+window.PIXEL_FOTOS = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob("==QX9JCbl1WZo5WZyJXZ0NlIgojIkJ3bvdHduFmIgwiInBnauMDMvwWZ4lGciAiOiMmczJyegwSfiMHdoNWYuBycnASZkJXYhBSZEJCI6ICZy92b3RnbhJCIsIyZwpmLyAzLsVGepBnIgojIjJ3cisHIs0nInFGZyVmdvBSZkJXYhBSZEJCI6ICZy92b3RnbhJCIsIyZwpmLxAzLsVGepBnIgojIjJ3cis3W".split('').reverse().join('')), (c) => c.charCodeAt(0))));
