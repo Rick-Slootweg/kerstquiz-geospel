@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="stijl.css">
 <style>
+  html { font-size: clamp(12px, min(0.9vw, 1.6vh), 30px); }
   body { overflow: hidden; font-size: clamp(13px, min(1.2vw, 2.1vh), 26px); }
   .fase { position: fixed; inset: 0; display: none; z-index: 2; pointer-events: none; }
   .fase.aan { display: block; }
@@ -28,7 +29,7 @@
   /* Pinnen op de bol */
   .gpin { position: relative; width: 0; height: 0; pointer-events: none; }
   .gpin i { position: absolute; width: 18px; height: 18px; left: -9px; top: -9px; border-radius: 50%; background: var(--k); border: 3px solid #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--k) 35%, transparent), 0 0 24px var(--k); animation: ploft 600ms var(--veer) both; }
-  .gpin span { position: absolute; bottom: 16px; left: 0; translate: -50% 0; white-space: nowrap; font-weight: 900; font-size: 15px; padding: 4px 12px; border-radius: 999px; background: rgba(10, 14, 24, 0.85); color: #fff; box-shadow: inset 0 0 0 2px var(--k); animation: komt-op 500ms 150ms var(--curve) both; }
+  .gpin span { position: absolute; bottom: 16px; left: 0; translate: -50% 0; white-space: nowrap; font-weight: 900; font-size: 1.1rem; padding: 4px 12px; border-radius: 999px; background: rgba(10, 14, 24, 0.85); color: #fff; box-shadow: inset 0 0 0 2px var(--k); animation: komt-op 500ms 150ms var(--curve) both; }
   .gster { position: relative; width: 0; height: 0; pointer-events: none; }
   .gster svg { position: absolute; width: 64px; height: 64px; left: -32px; top: -32px; filter: drop-shadow(0 0 18px rgba(240, 194, 123, 0.9)); animation: ster-in 900ms var(--veer) both, ster-puls 2.2s 900ms ease-in-out infinite; }
   @keyframes ster-in { from { scale: 0; rotate: -180deg; } }
@@ -75,7 +76,8 @@
   .klok.krap { animation: hartslag 1s ease-in-out infinite; }
   .klok.krap b { color: var(--fout); }
   @keyframes hartslag { 15% { scale: 1.12; } 30% { scale: 1; } }
-  .hulp { position: absolute; bottom: 1.4rem; right: 1.4rem; z-index: 5; }
+  .hulp { position: absolute; bottom: 1.4rem; left: 1.4rem; z-index: 5; }
+  #stop.gewapend { background: var(--fout); color: #1a0505; box-shadow: none; }
   .melding { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 8; font-family: Fraunces, serif; font-weight: 800; font-size: 7rem; letter-spacing: -0.03em; padding: 0.15em 0.6em; border-radius: 30px; background: var(--glas); backdrop-filter: blur(16px); white-space: nowrap; animation: stempel 700ms var(--veer) both; }
   @keyframes stempel { from { scale: 2.2; opacity: 0; filter: blur(12px); } }
 
@@ -95,20 +97,22 @@
   .paneel { position: absolute; top: 0; right: 0; bottom: 0; width: 34rem; padding: 3rem 2.6rem 2.2rem; display: flex; flex-direction: column; background: linear-gradient(180deg, #0c111d, #070a12); box-shadow: -1px 0 0 var(--lijn); overflow: hidden; }
   .paneel h2 { font-size: 3.3rem; line-height: 0.98; margin: 0.35em 0 0.4em; font-weight: 800; }
   .paneel h2.onthuld { animation: stempel 800ms var(--veer) both; }
-  .weetje { color: var(--zacht); font-size: 1.15rem; line-height: 1.5; margin: 0 0 1.8rem; min-height: 3em; }
+  .weetje { color: var(--tekst); opacity: 0.85; font-size: 1.45rem; line-height: 1.5; margin: 0 0 1.8rem; min-height: 3em; }
   .rijen { display: grid; gap: 10px; }
   .rij { display: grid; grid-template-columns: auto 1fr auto; column-gap: 0.9rem; align-items: center; padding: 0.95rem 1.1rem; border-radius: 16px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px var(--lijn); animation: rij-in 650ms var(--veer) both; }
   @keyframes rij-in { from { opacity: 0; translate: 40px 0; scale: 0.96; } }
   .rij.beste { background: linear-gradient(100deg, rgba(240, 194, 123, 0.22), rgba(240, 194, 123, 0.05)); box-shadow: inset 0 0 0 1px rgba(240, 194, 123, 0.6); }
-  .rij .naam { font-weight: 900; font-size: 1.25rem; }
+  .rij .naam { font-weight: 900; font-size: 1.45rem; }
   .rij .pt { font-family: Fraunces, serif; font-weight: 800; font-size: 2.1rem; text-align: right; line-height: 1; }
   .rij.beste .pt { color: var(--goud); }
-  .rij .af { grid-column: 2 / 3; color: var(--zacht); font-size: 0.95rem; margin-top: 0.2rem; }
-  .rij .tot { grid-column: 3 / 4; color: var(--zacht); font-size: 0.9rem; text-align: right; }
-  .badge { font-size: 0.7rem; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: #1a1205; background: var(--goud); padding: 2px 8px; border-radius: 999px; margin-left: 0.5em; vertical-align: middle; }
+  .rij .af { grid-column: 2 / 3; color: var(--zacht); font-size: 1.25rem; margin-top: 0.2rem; }
+  .rij .tot { grid-column: 3 / 4; color: var(--zacht); font-size: 1.1rem; text-align: right; }
+  .badge { font-size: 0.85rem; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: #1a1205; background: var(--goud); padding: 2px 8px; border-radius: 999px; margin-left: 0.5em; vertical-align: middle; }
   .duw { margin-top: auto; padding-top: 1.6rem; display: flex; gap: 1rem; align-items: center; opacity: 0.25; transition: opacity 500ms var(--curve); }
   .duw.klaar { opacity: 1; }
-  .duw .zacht { font-size: 0.9rem; }
+  .duw .zacht { font-size: 1.1rem; }
+  .rij.wacht { animation: none; opacity: 0.6; }
+  .rij.wacht .pt { color: var(--zacht); }
 
   /* ---------- Einde ---------- */
   #einde { display: none; }
@@ -164,7 +168,7 @@
       <div>
         <div class="zacht" style="font-size:1.15rem;line-height:1.4">Scan met één telefoon<br>per team, of vul in:</div>
         <div class="code" id="code">····</div>
-        <div class="zacht" style="font-size:0.95rem"><span id="aantal-rondes">6 rondes</span> · <span id="seconden">45</span> seconden per ronde<br>Snel én goed raden levert extra punten op</div>
+        <div class="zacht" style="font-size:1.15rem;line-height:1.45"><span id="aantal-rondes">6 rondes</span> · <span id="seconden">45</span> seconden per ronde<br>Tot 5.000 punten per ronde, plus tot 20% bonus<br>als je snel én goed inlevert</div>
       </div>
     </div>
     <div class="teams" id="lobby-teams"></div>
@@ -286,6 +290,7 @@
       // Al tijdens het aftellen, zodat de telefoons het beeld achter het aftelscherm kunnen laden.
       beeld: st.fase === "raden" && huidigBeeld && huidigBeeld.ronde === st.ronde ? huidigBeeld : null,
       onthuld,
+      gestopt: !!(st.gestopt || {})[st.ronde],
     };
     if ((st.fase === "uitslag" || st.fase === "einde") && onthuld) {
       const p = PLEKKEN[st.ronde];
@@ -303,6 +308,7 @@
     st.eindigtOp = st.introTot + cfg.rondeSeconden * 1000;
     st.gokken[n] = st.gokken[n] || {};
     onthuld = false;
+    stopTerug();
     bewaar(); teken(); zend();
   }
   let rondeKlaar = false;
@@ -335,7 +341,18 @@
 
   $("start").onclick = volgende;
   $("volgende").onclick = volgende;
-  $("stop").onclick = () => eindeRonde("Tijd!");
+  let stopKlok = null;
+  $("stop").onclick = () => {
+    if (!$("stop").classList.contains("gewapend")) {
+      $("stop").classList.add("gewapend"); $("stop").textContent = "Zeker? Klik nog eens";
+      clearTimeout(stopKlok); stopKlok = setTimeout(stopTerug, 3000);
+      return;
+    }
+    stopTerug();
+    (st.gestopt ||= {})[st.ronde] = true; bewaar();
+    eindeRonde("Ronde gestopt");
+  };
+  function stopTerug() { clearTimeout(stopKlok); $("stop").classList.remove("gewapend"); $("stop").textContent = "Stop ronde"; }
   const nieuwSpel = () => { if (confirm("Nieuw spel beginnen? De teams en scores worden gewist en er komt een nieuwe code.")) { localStorage.removeItem(OPSLAG); location.reload(); } };
   $("opnieuw").onclick = nieuwSpel;
   $("nieuw-spel").onclick = nieuwSpel;
@@ -547,7 +564,7 @@
           zend();
         } else {
           $("pano").hidden = true; $("pano-leeg").hidden = false;
-          $("leeg-hint").textContent = "Geen Street View gevonden bij " + plek.naam + ". Verplaats de plek in plekken-bron.js.";
+          $("leeg-hint").textContent = "Voor deze ronde laadt geen Street View-beeld. Stop de ronde en ga door naar de volgende.";
         }
       }
     );
@@ -624,18 +641,18 @@
       luchtLagen.push(new google.maps.Marker({
         map: lucht, position: midden, zIndex: 500, clickable: false,
         icon: { url: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", size: new google.maps.Size(1, 1), anchor: new google.maps.Point(0, 0), labelOrigin: new google.maps.Point(0, -16) },
-        label: { text: S.km(g.km), color: t.kleur, fontWeight: "900", fontSize: "16px", className: "afstandlabel" },
+        label: { text: S.km(g.km), color: t.kleur, fontWeight: "900", fontSize: "20px", className: "afstandlabel" },
       }));
       }
       luchtLagen.push(new google.maps.Marker({
         map: lucht, position: { lat: g.lat, lng: g.lng },
         icon: { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: t.kleur, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3, labelOrigin: new google.maps.Point(0, -2.6) },
-        label: { text: kort ? t.naam + " · " + S.km(g.km) : t.naam, color: "#fff", fontWeight: "900", fontSize: "15px", className: "luchtlabel" },
+        label: { text: kort ? t.naam + " · " + S.km(g.km) : t.naam, color: "#fff", fontWeight: "900", fontSize: "19px", className: "luchtlabel" },
       }));
     });
   }
   function luchtPassend(punten) {
-    if (punten.length < 2) { lucht.setZoom(15); return; }
+    if (punten.length < 2) { lucht.setCenter({ lat: punten[0][0], lng: punten[0][1] }); lucht.setZoom(15); return; }
     const b = new google.maps.LatLngBounds();
     punten.forEach(([la, ln]) => b.extend({ lat: la, lng: ln }));
     lucht.fitBounds(b, 110);
@@ -654,7 +671,7 @@
     $("u-naam").classList.remove("onthuld", "spanning-titel");
     $("u-weetje").textContent = "";
     $("u-weetje").classList.remove("komt-op");
-    $("u-rijen").innerHTML = "";
+    $("u-rijen").innerHTML = st.teams.map((t) => `<div class="rij wacht"><span class="stip" style="background:${t.kleur};color:${t.kleur}"></span><span class="naam">${S.esc(t.naam)}</span><span class="pt">?</span><span class="af">${r[t.id] ? "speld staat" : "geen speld"}</span></div>`).join("");
     $("duw").classList.remove("klaar");
     $("volgende").textContent = st.ronde + 1 >= PLEKKEN.length ? "Naar de eindstand" : plek.proef ? "Start ronde 1" : "Volgende ronde";
     document.body.classList.remove("luchtfoto");
@@ -670,11 +687,11 @@
       const el = document.createElement("div");
       el.className = "rij" + (extra ? " " + extra : "");
       el.innerHTML = `<span class="stip" style="background:${t.kleur};color:${t.kleur}"></span><span class="naam">${S.esc(t.naam)}${extra === "beste" ? '<span class="badge">Dichtstbij</span>' : ""}</span><span class="pt">+0</span>
-        <span class="af">${g ? "0 km ernaast" : "niet op tijd geraden"}</span><span class="tot">${plek.proef ? "telt niet mee" : "totaal " + S.getal(t.totaal)}</span>`;
+        <span class="af">${g ? "0 km ernaast" : (st.gestopt || {})[st.ronde] ? "niet ingeleverd" : "niet op tijd geraden"}</span><span class="tot">${plek.proef ? "telt niet mee" : "totaal " + S.getal(t.totaal)}</span>`;
       $("u-rijen").prepend(el);
       if (g) {
         telOp(el.querySelector(".pt"), g.punten, 1100, (v) => "+" + S.getal(v));
-        telOp(el.querySelector(".af"), g.km, 1100, (v) => S.km(v) + " ernaast" + (g.bonus ? " · +" + S.getal(g.bonus) + " snelheid" : ""));
+        telOp(el.querySelector(".af"), g.km, 1100, (v) => S.km(v) + " ernaast" + (g.bonus ? " · +" + S.getal(g.bonus) + " snelheidsbonus" : ""));
       }
     }
     function toonNaam() {
@@ -771,6 +788,7 @@
     await wacht(1200); if (gestopt) return;
 
     // 6. De scores, slechtste eerst, de beste komt bovenaan.
+    $("u-rijen").innerHTML = "";
     zonder.forEach((t) => rij(t));
     for (const t of metGok) {
       rij(t, t === beste ? "beste" : "");

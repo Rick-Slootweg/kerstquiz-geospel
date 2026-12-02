@@ -76,7 +76,11 @@
   .lijst .rij.wij { box-shadow: inset 0 0 0 2px var(--goud); font-weight: 900; }
   .lijst .rij b { margin-left: auto; font-variant-numeric: tabular-nums; }
   .jubel { font-family: Fraunces, serif; font-style: italic; color: var(--goud); font-size: 1.3rem; min-height: 1.4em; }
-  .verbinding { position: fixed; bottom: 6px; left: 0; right: 0; text-align: center; font-size: 0.75rem; color: var(--zacht); z-index: 3; pointer-events: none; }
+  .verbinding { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 50%; translate: -50% 0; z-index: 960; pointer-events: none; font-size: 0.9rem; font-weight: 800; color: #1a0505; background: var(--fout); padding: 6px 14px; border-radius: 999px; white-space: nowrap; }
+  .verbinding:empty { display: none; }
+  .kop .r small { font-family: Nunito, sans-serif; font-size: 0.8rem; font-weight: 800; color: var(--zacht); margin-left: 8px; }
+  .kop .r .stip { width: 0.5em; height: 0.5em; margin-right: 8px; vertical-align: middle; }
+  .fout a { color: var(--goud); font-weight: 800; }
   canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 950; pointer-events: none; }
 </style>
 </head>
@@ -168,7 +172,7 @@
     gezienOp = Date.now();
     staat = m;
     if (m.fase === "raden") { eindigtOp = Date.now() + m.resterend; introTot = Date.now() + m.introRest; }
-    if (ik && !m.teams.find((t) => t.id === ik.id) && m.fase === "lobby") meld();
+    if (ik && !m.teams.find((t) => t.id === ik.id)) meld();
     teken();
   }
 
@@ -201,7 +205,7 @@
       toon("s-wacht");
       $("w-label").textContent = "Jullie team";
       $("w-team").innerHTML = `<span class="stip" style="background:${t ? t.kleur : "#888"};color:${t ? t.kleur : "#888"}"></span>${S.esc(ik.naam)}`;
-      $("w-tekst").textContent = !staat ? "Verbinden met het grote scherm…" : t ? "Je doet mee. Kijk naar het grote scherm, het spel begint zo." : staat.fase === "lobby" ? "Aanmelden…" : "Het spel is al begonnen zonder dit team. Vraag de quizmaster om een nieuw spel.";
+      $("w-tekst").textContent = !staat ? "Verbinden met het grote scherm…" : t ? "Je doet mee. Kijk naar het grote scherm, het spel begint zo." : staat.fase === "lobby" ? "Aanmelden…" : staat.teams.length >= S.TEAMKLEUREN.length ? "Het spel zit vol. Vraag de quizmaster even om hulp." : "Aanmelden…";
       getoond = "";
       return;
     }
@@ -299,7 +303,7 @@
     if (getoond !== sleutel) {
       getoond = sleutel;
       toon("s-raden");
-      $("r-label").innerHTML = staat.label.replace(/(\d+)/g, "<span>$1</span>");
+      { const mt = mijnTeam(); $("r-label").innerHTML = `<span class="stip" style="background:${mt.kleur};color:${mt.kleur}"></span>` + staat.label.replace(/(\d+)/g, "<span>$1</span>") + `<small>${S.esc(ik.naam)}</small>`; }
       if (!kaart) {
         kaart = L.map("kaart", { worldCopyJump: true, zoomControl: false, attributionControl: true, minZoom: 1, maxZoom: 19 }).setView([25, 10], 1);
         L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(kaart);
@@ -403,10 +407,15 @@
       $("w-label").textContent = staat.fase === "einde" ? "Eindstand" : staat.label;
       const t = mijnTeam();
       $("w-team").innerHTML = `<span class="stip" style="background:${t.kleur};color:${t.kleur}"></span>${S.esc(ik.naam)}`;
-      $("w-tekst").textContent = staat.fase === "einde" ? "Kijk naar het grote scherm. Wie heeft er gewonnen?" : "Kijk naar het grote scherm. Waar waren we?";
+      const gok = (staat.ingeleverd || []).includes(ik.id);
+      $("w-tekst").textContent = staat.fase === "einde" ? "Kijk naar het grote scherm. Wie heeft er gewonnen?"
+        : gok ? "Jullie speld staat. Hoe ver zaten jullie ernaast? Kijk naar het grote scherm."
+        : staat.gestopt ? "De quizmaster stopte de ronde voordat jullie inleverden. Kijk naar het grote scherm."
+        : "Geen speld deze ronde. Kijk naar het grote scherm.";
       return;
     }
     toon("s-uitslag");
+    tril(40);
     const g = (staat.uitslag || {})[ik.id];
     const rang = [...staat.teams].sort((a, b) => b.totaal - a.totaal);
     const plaats = rang.findIndex((t) => t.id === ik.id) + 1;
@@ -438,16 +447,22 @@
         if (beste || g.km < 50) { tril([60, 40, 120]); confetti({ particleCount: 120, spread: 80, origin: { y: 0.4 } }); }
       } else {
         $("u-punten").textContent = "+0";
-        $("u-af").textContent = "Niet op tijd geraden";
+        $("u-af").textContent = staat.gestopt ? "De quizmaster stopte de ronde voordat jullie inleverden" : "Niet op tijd geraden";
       }
     }
     $("u-lijst").innerHTML = rang.map((t, i) => `<div class="rij ${t.id === ik.id ? "wij" : ""}" style="animation-delay:${300 + i * 90}ms"><span class="plaats">${i + 1}</span><span class="stip" style="background:${t.kleur};color:${t.kleur}"></span>${S.esc(t.naam)}<b>${S.getal(t.totaal)}</b></div>`).join("");
   }
 
-  // Verbindingsmelding
+  // Verbindingsmelding, en een duidelijke melding als er geen spel met deze code is.
+  const begin = Date.now();
   setInterval(() => {
+    if (!gezienOp && Date.now() - begin > 7000) {
+      const msg = `Geen spel gevonden met code ${S.esc(kamer)}. Klopt de code op het grote scherm? <a href="index.html">Andere code invullen</a>`;
+      $("meld-fout").innerHTML = msg;
+      if (ik) { $("w-tekst").innerHTML = msg; $("w-tekst").classList.add("fout"); }
+    } else if (gezienOp) { $("w-tekst").classList.remove("fout"); if ($("meld-fout").innerHTML.startsWith("Geen spel")) $("meld-fout").textContent = ""; }
     const weg = gezienOp && Date.now() - gezienOp > 6000;
-    $("verbinding").textContent = !gezienOp ? "Verbinden…" : weg ? "Geen verbinding met het grote scherm…" : "";
+    $("verbinding").textContent = weg ? "Geen verbinding met het grote scherm…" : "";
     if (!gezienOp || weg) verb.stuur({ type: "vraag" });
   }, 3000);
 
