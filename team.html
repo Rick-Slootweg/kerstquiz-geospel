@@ -51,6 +51,7 @@
   .tabs button { min-height: 44px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: var(--zacht); font-weight: 800; font-size: 1rem; transition: background-color var(--duur-kort) var(--curve), color var(--duur-kort) var(--curve); }
   .tabs button[aria-selected=true] { background: var(--tekst); color: var(--grond); }
   .tabs button .stipje { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--goud); margin-left: 6px; vertical-align: middle; }
+  .terug { position: absolute; right: 12px; bottom: 96px; z-index: 500; background: rgba(5, 7, 13, 0.85); color: #fff; border: 2px solid rgba(255, 255, 255, 0.35); padding: 0.55em 1em; border-radius: 999px; font: 800 0.9rem Nunito, system-ui, sans-serif; }
   .kijktip { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 500; background: rgba(5, 7, 13, 0.8); padding: 0.5em 1em; border-radius: 999px; font-size: 0.9rem; font-weight: 800; pointer-events: none; white-space: nowrap; transition: opacity 600ms; }
   .voet { padding: 12px 14px; padding-bottom: max(14px, env(safe-area-inset-bottom)); background: var(--grond); z-index: 2; box-shadow: 0 -1px 0 var(--lijn); }
   .voet .knop { width: 100%; min-height: 58px; font-size: 1.15rem; }
@@ -112,7 +113,8 @@
     <button role="tab" id="tab-kaart" aria-selected="false">Kaart</button>
   </div>
   <div id="straat" hidden></div>
-  <div class="kijktip" id="kijktip" hidden>Veeg om rond te kijken, knijp om te zoomen</div>
+  <div class="kijktip" id="kijktip" hidden>Veeg om rond te kijken, tik op de pijlen om te lopen</div>
+  <button class="terug" id="terug" hidden>↺ Terug naar start</button>
   <div id="kaart"></div>
   <div class="tip" id="tip">Tik op de kaart om je speld te zetten</div>
   <div class="ingeleverd" id="ingeleverd"><div>Ingeleverd!<p class="tekst" style="font-family:Nunito;font-size:1rem;font-weight:700;margin:8px 0 0">Kijk naar het grote scherm</p></div></div>
@@ -210,6 +212,9 @@
   // ---- Kijk rond: hetzelfde Street View-beeld als op het grote scherm, alleen draaien en zoomen ----
   let weergave = "kaart";      // "kijk" of "kaart"
   let straat = null, straatRonde = null, googleKlaar = null;
+  // Lopen mag, maar niet verder dan loopMeters van het startbeeld. Anders springt het beeld terug.
+  const LOOP_METERS = cfg.loopMeters ?? 60;
+  let start = null;   // { id, pos, kijk, laatsteGoed }
   function laadGoogle() {
     if (googleKlaar) return googleKlaar;
     googleKlaar = new Promise((ok, mis) => {
@@ -230,20 +235,48 @@
     if (!straat) {
       straat = new google.maps.StreetViewPanorama($("straat"), {
         disableDefaultUI: true, addressControl: false, showRoadLabels: false,
-        linksControl: false, clickToGo: false, scrollwheel: true,
+        linksControl: true, clickToGo: true, scrollwheel: true,
         motionTracking: false, motionTrackingControl: false, fullscreenControl: false,
       });
+      straat.addListener("position_changed", bewaakAfstand);
     }
-    straat.setPano(beeld.id);
     const kijk = { heading: beeld.richting, pitch: beeld.hoogte };
+    const st0 = start = { id: beeld.id, pos: null, kijk, laatsteGoed: beeld.id };
+    straat.setPano(beeld.id);
+    // Startpunt van het beeld zelf opvragen, als meetpunt voor de loopgrens.
+    new google.maps.StreetViewService().getPanorama({ pano: beeld.id })
+      .then(({ data }) => { st0.pos = { lat: data.location.latLng.lat(), lng: data.location.latLng.lng() }; })
+      .catch(() => {});
     straat.setPov(kijk);
     google.maps.event.addListenerOnce(straat, "status_changed", () => straat.setPov(kijk));
     setTimeout(() => straat.setPov(kijk), 800);
     straat.setZoom(0);
     straat.setVisible(true);
+    $("kijktip").textContent = "Veeg om rond te kijken, tik op de pijlen om te lopen";
     $("kijktip").hidden = false; $("kijktip").style.opacity = 1;
+    $("terug").hidden = weergave !== "kijk";
     setTimeout(() => { $("kijktip").style.opacity = 0; }, 3500);
   }
+  function bewaakAfstand() {
+    if (!start) return;
+    const p = straat.getPosition(); if (!p) return;
+    const hier = { lat: p.lat(), lng: p.lng() };
+    if (straat.getPano() === start.id) { start.laatsteGoed = start.id; return; }
+    if (!start.pos) return;
+    if (S.afstandKm(start.pos, hier) * 1000 > LOOP_METERS) {
+      straat.setPano(start.laatsteGoed);
+      $("kijktip").textContent = "Verder lopen mag niet";
+      $("kijktip").hidden = weergave !== "kijk"; $("kijktip").style.opacity = 1;
+      clearTimeout(bewaakAfstand.t); bewaakAfstand.t = setTimeout(() => { $("kijktip").style.opacity = 0; }, 1800);
+    } else {
+      start.laatsteGoed = straat.getPano();
+    }
+  }
+  $("terug").onclick = () => {
+    if (!start || !straat) return;
+    straat.setPano(start.id); straat.setPov(start.kijk); straat.setZoom(0);
+    setTimeout(() => straat.setPov(start.kijk), 600);
+  };
   function kies(w) {
     weergave = w;
     $("tab-kijk").setAttribute("aria-selected", w === "kijk");
@@ -251,6 +284,7 @@
     $("straat").hidden = w !== "kijk";
     $("kaart").hidden = w !== "kaart";
     $("kijktip").hidden = w !== "kijk";
+    $("terug").hidden = w !== "kijk" || !straat;
     if (w === "kaart" && kaart) setTimeout(() => kaart.invalidateSize(), 30);
     if (w === "kijk" && straat) google.maps.event.trigger(straat, "resize");
     if (staat && staat.fase === "raden") tekenKnop();
