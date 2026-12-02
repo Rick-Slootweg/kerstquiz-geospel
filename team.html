@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<title>Verdwaald met Kerst</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="stijl.css">
+<style>
+  body { font-size: 17px; overscroll-behavior: none; background: radial-gradient(ellipse at 50% 0%, #17233a, var(--grond) 65%); }
+  .scherm { position: fixed; inset: 0; display: none; flex-direction: column; }
+  .scherm.aan { display: flex; }
+  .blad { margin: auto 0; padding: 32px 24px; width: 100%; max-width: 460px; align-self: center; }
+  h1 { font-size: 3.4rem; line-height: 0.9; letter-spacing: -0.04em; font-weight: 800; margin: 0.35em 0 0.4em; }
+  h1 em { font-style: italic; font-weight: 500; color: var(--goud); }
+  .tekst { color: var(--zacht); line-height: 1.5; margin: 0 0 28px; }
+  label { display: block; font-weight: 800; margin-bottom: 8px; }
+  input[type=text] { width: 100%; font: inherit; font-size: 1.2rem; font-weight: 700; min-height: 56px; padding: 0 1em; border-radius: 16px; border: 0; box-shadow: inset 0 0 0 1px var(--lijn); background: rgba(255, 255, 255, 0.06); color: var(--tekst); margin-bottom: 14px; }
+  input[type=text]:focus { outline: none; box-shadow: inset 0 0 0 2px var(--goud); }
+  .breed { width: 100%; min-height: 56px; font-size: 1.1rem; }
+  .fout { color: var(--fout); min-height: 1.4em; margin: 12px 0 0; }
+  .teamkop { display: flex; align-items: center; gap: 0.4em; font-family: Fraunces, serif; font-weight: 800; font-size: 2.6rem; line-height: 1; letter-spacing: -0.03em; margin: 0.3em 0 0.4em; }
+  .teamkop .stip { width: 0.38em; height: 0.38em; }
+  .wachtbol { width: 120px; height: 120px; margin: 0 0 28px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #3c6fb4, #0f2747 60%, #050a14); box-shadow: 0 0 60px rgba(240, 194, 123, 0.25), inset -14px -10px 30px rgba(0, 0, 0, 0.6); position: relative; overflow: hidden; animation: zweef 4s ease-in-out infinite; }
+  .wachtbol::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 18px, rgba(240, 194, 123, 0.14) 18px 19px); animation: draai 6s linear infinite; }
+  @keyframes zweef { 50% { translate: 0 -8px; } }
+  @keyframes draai { to { background-position: 38px 0; } }
+
+  /* Raden */
+  .kop { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px 10px 18px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--grond); z-index: 2; box-shadow: 0 1px 0 var(--lijn); }
+  .kop .r { font-family: Fraunces, serif; font-weight: 600; font-size: 1.3rem; }
+  .kop .r span { color: var(--goud); }
+  .klokje { position: relative; width: 48px; height: 48px; }
+  .klokje svg { width: 100%; height: 100%; rotate: -90deg; }
+  .klokje circle { fill: none; stroke-width: 6; }
+  .klokje .baan { stroke: rgba(255, 255, 255, 0.12); }
+  .klokje .rest { stroke: var(--goud); stroke-linecap: round; transition: stroke-dashoffset 220ms linear, stroke 300ms; }
+  .klokje b { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .klokje.krap .rest { stroke: var(--fout); }
+  .klokje.krap b { color: var(--fout); }
+  #kaart, #straat { flex: 1; }
+  #kaart .leaflet-control-zoom { border: 0; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); border-radius: 16px; overflow: hidden; margin: 0 12px 14px 0; }
+  #kaart .leaflet-control-zoom a { width: 52px; height: 52px; line-height: 50px; font-size: 28px; font-weight: 700; color: var(--grond); background: #fff; }
+  #kaart .leaflet-control-zoom a:first-child { border-bottom: 1px solid #e3e3e3; }
+  #straat { background: #0b1220; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 14px; background: var(--grond); box-shadow: 0 1px 0 var(--lijn); z-index: 2; }
+  .tabs[hidden] { display: none; }
+  .tabs button { min-height: 44px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: var(--zacht); font-weight: 800; font-size: 1rem; transition: background-color var(--duur-kort) var(--curve), color var(--duur-kort) var(--curve); }
+  .tabs button[aria-selected=true] { background: var(--tekst); color: var(--grond); }
+  .tabs button .stipje { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--goud); margin-left: 6px; vertical-align: middle; }
+  .kijktip { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 500; background: rgba(5, 7, 13, 0.8); padding: 0.5em 1em; border-radius: 999px; font-size: 0.9rem; font-weight: 800; pointer-events: none; white-space: nowrap; transition: opacity 600ms; }
+  .voet { padding: 12px 14px; padding-bottom: max(14px, env(safe-area-inset-bottom)); background: var(--grond); z-index: 2; box-shadow: 0 -1px 0 var(--lijn); }
+  .voet .knop { width: 100%; min-height: 58px; font-size: 1.15rem; }
+  .tip { position: absolute; left: 50%; top: 140px; transform: translateX(-50%); z-index: 500; background: rgba(5, 7, 13, 0.85); padding: 0.55em 1.1em; border-radius: 999px; font-size: 0.95rem; font-weight: 800; pointer-events: none; white-space: nowrap; }
+  .ingeleverd { position: absolute; inset: 0; z-index: 600; display: none; place-items: center; text-align: center; background: rgba(5, 7, 13, 0.55); backdrop-filter: blur(3px); }
+  .ingeleverd.aan { display: grid; }
+  .ingeleverd > div { font-family: Fraunces, serif; font-weight: 800; font-size: 2.2rem; animation: stempel 600ms var(--veer) both; }
+  @keyframes stempel { from { scale: 2; opacity: 0; filter: blur(8px); } }
+
+  /* Aftellen bij de start van een ronde */
+  .aftel { position: fixed; inset: 0; z-index: 900; display: none; place-items: center; text-align: center; background: radial-gradient(ellipse at 50% 30%, #17233a, var(--grond) 70%); }
+  .aftel.aan { display: grid; }
+  .aftel .groot { font-family: Fraunces, serif; font-weight: 800; font-size: 9rem; color: var(--goud); line-height: 1.1; min-height: 1.1em; }
+  .aftel .groot span { display: inline-block; animation: aftel 900ms var(--curve) both; }
+  @keyframes aftel { 0% { scale: 2.2; opacity: 0; } 25% { scale: 1; opacity: 1; } 100% { scale: 0.85; opacity: 0.9; } }
+
+  /* Uitslag */
+  .groot-getal { font-family: Fraunces, serif; font-weight: 800; font-size: 5rem; line-height: 1; letter-spacing: -0.04em; margin: 0.2em 0 0.1em; color: var(--goud); }
+  .lijst { margin-top: 28px; display: grid; gap: 8px; }
+  .lijst .rij { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 0 16px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px var(--lijn); animation: komt-op 500ms var(--curve) both; }
+  .lijst .rij .plaats { width: 1.4em; color: var(--zacht); font-weight: 800; }
+  .lijst .rij.wij { box-shadow: inset 0 0 0 2px var(--goud); font-weight: 900; }
+  .lijst .rij b { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .jubel { font-family: Fraunces, serif; font-style: italic; color: var(--goud); font-size: 1.3rem; min-height: 1.4em; }
+  .verbinding { position: fixed; bottom: 6px; left: 0; right: 0; text-align: center; font-size: 0.75rem; color: var(--zacht); z-index: 3; pointer-events: none; }
+  canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 950; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<section class="scherm" id="s-meld">
+  <div class="blad">
+    <div class="label">Kerstquiz Leeff &amp; Gift Stories</div>
+    <h1>Verdwaald met <em>Kerst</em></h1>
+    <p class="tekst">Eén telefoon per team is genoeg. Kies samen een naam.</p>
+    <form id="meld-form">
+      <label for="naam">Teamnaam</label>
+      <input type="text" id="naam" maxlength="24" autocomplete="off" required>
+      <button class="knop breed" type="submit">Meedoen</button>
+    </form>
+    <p class="fout" id="meld-fout"></p>
+  </div>
+</section>
+
+<section class="scherm" id="s-wacht">
+  <div class="blad">
+    <div class="wachtbol"></div>
+    <div class="label" id="w-label">Jullie team</div>
+    <div class="teamkop" id="w-team"></div>
+    <p class="tekst" id="w-tekst">Je doet mee. Kijk naar het grote scherm, het spel begint zo.</p>
+  </div>
+</section>
+
+<section class="scherm" id="s-raden">
+  <div class="kop"><div class="r" id="r-label">Ronde 1</div>
+    <div class="klokje" id="klokje"><svg viewBox="0 0 54 54"><circle class="baan" cx="27" cy="27" r="22"/><circle class="rest" id="klokje-rest" cx="27" cy="27" r="22" stroke-dasharray="138.2" stroke-dashoffset="0"/></svg><b id="tijd">45</b></div></div>
+  <div class="tabs" id="tabs" role="tablist" hidden>
+    <button role="tab" id="tab-kijk" aria-selected="true">Kijk rond</button>
+    <button role="tab" id="tab-kaart" aria-selected="false">Kaart</button>
+  </div>
+  <div id="straat" hidden></div>
+  <div class="kijktip" id="kijktip" hidden>Veeg om rond te kijken, knijp om te zoomen</div>
+  <div id="kaart"></div>
+  <div class="tip" id="tip">Tik op de kaart om je speld te zetten</div>
+  <div class="ingeleverd" id="ingeleverd"><div>Ingeleverd!<p class="tekst" style="font-family:Nunito;font-size:1rem;font-weight:700;margin:8px 0 0">Kijk naar het grote scherm</p></div></div>
+  <div class="voet"><button class="knop" id="raad" disabled>Zet eerst een speld</button></div>
+</section>
+
+<section class="scherm" id="s-uitslag">
+  <div class="blad">
+    <div class="label" id="u-ronde"></div>
+    <h2 id="u-plek" style="font-size:2rem;margin-top:0.4em;line-height:1.05;font-weight:800"></h2>
+    <div class="groot-getal" id="u-punten"></div>
+    <p class="tekst" id="u-af" style="margin:0"></p>
+    <div class="jubel" id="u-jubel"></div>
+    <div class="lijst" id="u-lijst"></div>
+  </div>
+</section>
+
+<div class="aftel" id="aftel"><div><div class="label" id="aftel-label">Ronde 1</div><div class="groot" id="aftel-getal"></div><p class="tekst">Kijk naar het grote scherm</p></div></div>
+<div class="verbinding" id="verbinding"></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="lib/confetti.min.js"></script>
+<script src="spel.js"></script>
+<script>
+(function () {
+  const S = window.Spel;
+  const cfg = window.SPEL_CONFIG;
+  const $ = (id) => document.getElementById(id);
+  const kamer = (new URLSearchParams(location.search).get("k") || "").toUpperCase();
+  const OPSLAG = "geospel-team-" + kamer;
+  const confetti = window.confetti ? window.confetti.create(Object.assign(document.body.appendChild(document.createElement("canvas")), { className: "confetti" }), { resize: true }) : () => {};
+  const tril = (p) => { if (navigator.vibrate) navigator.vibrate(p); };
+
+  if (!kamer) { location.href = "index.html"; return; }
+
+  let ik = null;
+  try { ik = JSON.parse(localStorage.getItem(OPSLAG)); } catch {}
+  let staat = null;
+  let gezienOp = 0;
+  let mijnGok = null;       // {ronde, lat, lng}
+  let verstuurd = {};       // ronde -> true
+  let eindigtOp = 0, introTot = 0;
+  let getoond = "";         // welk scherm (fase:ronde:onthuld) al getekend is
+
+  const verb = S.verbind(kamer, opBericht);
+
+  function opBericht(m) {
+    if (!m || m.type !== "staat") return;
+    gezienOp = Date.now();
+    staat = m;
+    if (m.fase === "raden") { eindigtOp = Date.now() + m.resterend; introTot = Date.now() + m.introRest; }
+    if (ik && !m.teams.find((t) => t.id === ik.id) && m.fase === "lobby") meld();
+    teken();
+  }
+
+  function meld() { verb.stuur({ type: "meld", id: ik.id, naam: ik.naam }); }
+  if (ik) meld(); else verb.stuur({ type: "vraag" });
+
+  $("meld-form").onsubmit = (e) => {
+    e.preventDefault();
+    const naam = $("naam").value.trim();
+    if (!naam) return;
+    if (staat && staat.teams.some((t) => t.naam.toLowerCase() === naam.toLowerCase())) {
+      $("meld-fout").textContent = "Die naam is al gekozen.";
+      return;
+    }
+    ik = { id: S.id(), naam };
+    localStorage.setItem(OPSLAG, JSON.stringify(ik));
+    tril(30);
+    meld();
+    teken();
+  };
+
+  function toon(id) { ["s-meld", "s-wacht", "s-raden", "s-uitslag"].forEach((s) => $(s).classList.toggle("aan", s === id)); }
+  function mijnTeam() { return staat && ik && staat.teams.find((t) => t.id === ik.id); }
+
+  function teken() {
+    if (!ik) { $("aftel").classList.remove("aan"); return toon("s-meld"); }
+    const t = mijnTeam();
+    if (!staat || staat.fase === "lobby" || !t) {
+      $("aftel").classList.remove("aan");
+      toon("s-wacht");
+      $("w-label").textContent = "Jullie team";
+      $("w-team").innerHTML = `<span class="stip" style="background:${t ? t.kleur : "#888"};color:${t ? t.kleur : "#888"}"></span>${S.esc(ik.naam)}`;
+      $("w-tekst").textContent = !staat ? "Verbinden met het grote scherm…" : t ? "Je doet mee. Kijk naar het grote scherm, het spel begint zo." : staat.fase === "lobby" ? "Aanmelden…" : "Het spel is al begonnen zonder dit team. Vraag de quizmaster om een nieuw spel.";
+      getoond = "";
+      return;
+    }
+    if (staat.fase === "raden") return tekenRaden();
+    if (staat.fase === "uitslag" || staat.fase === "einde") return tekenUitslag();
+  }
+
+  // ---- Kijk rond: hetzelfde Street View-beeld als op het grote scherm, alleen draaien en zoomen ----
+  let weergave = "kaart";      // "kijk" of "kaart"
+  let straat = null, straatRonde = null, googleKlaar = null;
+  function laadGoogle() {
+    if (googleKlaar) return googleKlaar;
+    googleKlaar = new Promise((ok, mis) => {
+      window.__googleKlaar = ok;
+      const sc = document.createElement("script");
+      sc.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(cfg.googleMapsKey) + "&v=weekly&callback=__googleKlaar";
+      sc.onerror = mis;
+      document.head.appendChild(sc);
+    });
+    return googleKlaar;
+  }
+  async function toonStraat(beeld) {
+    if (!cfg.googleMapsKey || !beeld) return;
+    if (straatRonde === beeld.ronde) return;
+    straatRonde = beeld.ronde;
+    $("tabs").hidden = false;
+    kies("kijk");
+    await laadGoogle();
+    if (!straat) {
+      straat = new google.maps.StreetViewPanorama($("straat"), {
+        disableDefaultUI: true, addressControl: false, showRoadLabels: false,
+        linksControl: false, clickToGo: false, scrollwheel: true,
+        motionTracking: false, motionTrackingControl: false, fullscreenControl: false,
+      });
+    }
+    straat.setPano(beeld.id);
+    const kijk = { heading: beeld.richting, pitch: beeld.hoogte };
+    straat.setPov(kijk);
+    google.maps.event.addListenerOnce(straat, "status_changed", () => straat.setPov(kijk));
+    setTimeout(() => straat.setPov(kijk), 800);
+    straat.setZoom(0);
+    straat.setVisible(true);
+    $("kijktip").hidden = false; $("kijktip").style.opacity = 1;
+    setTimeout(() => { $("kijktip").style.opacity = 0; }, 3500);
+  }
+  function kies(w) {
+    weergave = w;
+    $("tab-kijk").setAttribute("aria-selected", w === "kijk");
+    $("tab-kaart").setAttribute("aria-selected", w === "kaart");
+    $("straat").hidden = w !== "kijk";
+    $("kaart").hidden = w !== "kaart";
+    $("kijktip").hidden = w !== "kijk";
+    if (w === "kaart" && kaart) setTimeout(() => kaart.invalidateSize(), 30);
+    if (w === "kijk" && straat) google.maps.event.trigger(straat, "resize");
+    if (staat && staat.fase === "raden") tekenKnop();
+  }
+  $("tab-kijk").onclick = () => kies("kijk");
+  $("tab-kaart").onclick = () => kies("kaart");
+
+  // ---- Raden ----
+  let kaart = null, speld = null;
+  function tekenRaden() {
+    const sleutel = "raden:" + staat.ronde;
+    if (getoond !== sleutel) {
+      getoond = sleutel;
+      toon("s-raden");
+      $("r-label").innerHTML = staat.label.replace(/(\d+)/g, "<span>$1</span>");
+      if (!kaart) {
+        kaart = L.map("kaart", { worldCopyJump: true, zoomControl: false, attributionControl: true, minZoom: 1, maxZoom: 19 }).setView([25, 10], 1);
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(kaart);
+        // Grote plus- en minknoppen, voor wie niet gewend is om met twee vingers te zoomen.
+        L.control.zoom({ position: "bottomright", zoomInTitle: "Inzoomen", zoomOutTitle: "Uitzoomen" }).addTo(kaart);
+        kaart.on("click", (e) => {
+          if (!staat || verstuurd[staat.ronde] || staat.fase !== "raden" || Date.now() < introTot) return;
+          mijnGok = { ronde: staat.ronde, lat: e.latlng.lat, lng: e.latlng.lng };
+          if (!speld) speld = L.marker(e.latlng, { icon: speldIcoon() }).addTo(kaart);
+          else speld.setLatLng(e.latlng);
+          tril(12);
+          $("tip").hidden = true;
+          tekenKnop();
+        });
+      }
+      $("tabs").hidden = true; kies("kaart");
+      setTimeout(() => kaart.invalidateSize(), 30);
+      if (!mijnGok || mijnGok.ronde !== staat.ronde) {
+        mijnGok = null;
+        if (speld) { speld.remove(); speld = null; }
+        kaart.setView([25, 10], 1);
+        $("tip").hidden = false;
+      }
+      if (speld) speld.setIcon(speldIcoon());
+    }
+    if (staat.beeld) toonStraat(staat.beeld);
+    tekenKnop();
+  }
+  function speldIcoon() {
+    const t = mijnTeam();
+    return L.divIcon({ className: "", html: `<div class="speld" style="background:${t ? t.kleur : "#f0c27b"}"></div>`, iconSize: [24, 24], iconAnchor: [12, 28] });
+  }
+  function tekenKnop() {
+    const k = $("raad");
+    const binnen = staat.ingeleverd.includes(ik.id) || verstuurd[staat.ronde];
+    $("ingeleverd").classList.toggle("aan", !!binnen);
+    if (binnen) { k.disabled = true; k.textContent = "Wacht op de andere teams"; $("tip").hidden = true; }
+    else if (weergave === "kijk") { k.disabled = false; k.textContent = mijnGok ? "Naar de kaart (speld staat)" : "Naar de kaart"; $("tip").hidden = true; }
+    else if (mijnGok) { k.disabled = false; k.textContent = "Raden!"; }
+    else { k.disabled = true; k.textContent = "Zet eerst een speld"; $("tip").hidden = false; }
+  }
+  $("raad").onclick = () => {
+    if (weergave === "kijk" && !verstuurd[staat.ronde]) { kies("kaart"); return; }
+    if (!mijnGok || verstuurd[staat.ronde]) return;
+    verstuurd[staat.ronde] = true;
+    tril([20, 40, 60]);
+    verb.stuur({ type: "gok", id: ik.id, ronde: staat.ronde, lat: mijnGok.lat, lng: S.lengteNormaal(mijnGok.lng) });
+    tekenKnop();
+  };
+  // Raakt een gok onderweg kwijt, dan opnieuw sturen tot het grote scherm hem heeft.
+  setInterval(() => {
+    if (staat && staat.fase === "raden" && verstuurd[staat.ronde] && !staat.ingeleverd.includes(ik.id) && mijnGok)
+      verb.stuur({ type: "gok", id: ik.id, ronde: staat.ronde, lat: mijnGok.lat, lng: S.lengteNormaal(mijnGok.lng) });
+  }, 2500);
+
+  // Klok en aftellen
+  let vorigAftel = null, vorigeSec = null;
+  setInterval(() => {
+    if (!staat || staat.fase !== "raden" || !mijnTeam()) { $("aftel").classList.remove("aan"); return; }
+    const introRest = introTot - Date.now();
+    if (introRest > 0) {
+      $("aftel").classList.add("aan");
+      $("aftel-label").textContent = staat.proef ? "Proefronde, telt niet mee" : staat.label;
+      const n = Math.min(3, Math.ceil((introRest - 700) / 800));
+      const tekst = n >= 1 ? String(n) : "Kijk!";
+      if (tekst !== vorigAftel) { $("aftel-getal").innerHTML = `<span>${tekst}</span>`; vorigAftel = tekst; tril(n >= 1 ? 15 : 60); }
+      return;
+    }
+    $("aftel").classList.remove("aan"); vorigAftel = null;
+    const totaal = cfg.rondeSeconden * 1000;
+    const restMs = Math.max(0, eindigtOp - Date.now());
+    const rest = Math.ceil(restMs / 1000);
+    $("tijd").textContent = rest;
+    $("klokje-rest").style.strokeDashoffset = 138.2 * (1 - restMs / totaal);
+    $("klokje").classList.toggle("krap", rest <= 10);
+    if (rest !== vorigeSec && rest <= 5 && rest > 0 && !verstuurd[staat.ronde]) tril(25);
+    vorigeSec = rest;
+  }, 100);
+
+  // ---- Uitslag en einde ----
+  function telOp(el, tot, ms, fmt) {
+    const t0 = performance.now();
+    (function stap(n) {
+      const p = Math.min(1, (n - t0) / ms);
+      el.textContent = fmt(tot * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(stap);
+    })(t0);
+  }
+
+  function tekenUitslag() {
+    const sleutel = staat.fase + ":" + staat.ronde + ":" + staat.onthuld;
+    if (getoond === sleutel) return;
+    getoond = sleutel;
+    $("aftel").classList.remove("aan");
+
+    // Spanning: pas tonen als het grote scherm klaar is met onthullen.
+    if (!staat.onthuld) {
+      toon("s-wacht");
+      $("w-label").textContent = staat.fase === "einde" ? "Eindstand" : staat.label;
+      const t = mijnTeam();
+      $("w-team").innerHTML = `<span class="stip" style="background:${t.kleur};color:${t.kleur}"></span>${S.esc(ik.naam)}`;
+      $("w-tekst").textContent = staat.fase === "einde" ? "Kijk naar het grote scherm. Wie heeft er gewonnen?" : "Kijk naar het grote scherm. Waar waren we?";
+      return;
+    }
+    toon("s-uitslag");
+    const g = (staat.uitslag || {})[ik.id];
+    const rang = [...staat.teams].sort((a, b) => b.totaal - a.totaal);
+    const plaats = rang.findIndex((t) => t.id === ik.id) + 1;
+    $("u-jubel").textContent = "";
+    if (staat.fase === "einde") {
+      $("u-ronde").textContent = "Eindstand";
+      $("u-plek").textContent = plaats === 1 ? "Jullie hebben gewonnen!" : "Jullie zijn " + plaats + "e geworden";
+      telOp($("u-punten"), mijnTeam().totaal, 1400, S.getal);
+      $("u-af").textContent = "punten in totaal";
+      if (plaats === 1) {
+        tril([100, 60, 100, 60, 300]);
+        const eind = Date.now() + 3500;
+        (function kanon() {
+          confetti({ particleCount: 5, angle: 60, spread: 60, origin: { x: 0, y: 0.8 } });
+          confetti({ particleCount: 5, angle: 120, spread: 60, origin: { x: 1, y: 0.8 } });
+          if (Date.now() < eind) requestAnimationFrame(kanon);
+        })();
+      }
+    } else {
+      $("u-ronde").textContent = staat.proef ? "Proefronde · telt niet mee" : staat.label;
+      $("u-plek").textContent = staat.plek.naam;
+      if (g) {
+        telOp($("u-punten"), g.punten, 1200, (v) => "+" + S.getal(v));
+        $("u-af").textContent = S.km(g.km) + " ernaast";
+        const beste = Object.values(staat.uitslag).every((x) => x.punten <= g.punten);
+        if (g.km < 50) $("u-jubel").textContent = "Bijna precies! Wauw.";
+        else if (beste) $("u-jubel").textContent = "Jullie zaten het dichtstbij!";
+        if (staat.proef) $("u-jubel").textContent = "Proefronde: deze punten tellen nog niet mee.";
+        if (beste || g.km < 50) { tril([60, 40, 120]); confetti({ particleCount: 120, spread: 80, origin: { y: 0.4 } }); }
+      } else {
+        $("u-punten").textContent = "+0";
+        $("u-af").textContent = "Niet op tijd geraden";
+      }
+    }
+    $("u-lijst").innerHTML = rang.map((t, i) => `<div class="rij ${t.id === ik.id ? "wij" : ""}" style="animation-delay:${300 + i * 90}ms"><span class="plaats">${i + 1}</span><span class="stip" style="background:${t.kleur};color:${t.kleur}"></span>${S.esc(t.naam)}<b>${S.getal(t.totaal)}</b></div>`).join("");
+  }
+
+  // Verbindingsmelding
+  setInterval(() => {
+    const weg = gezienOp && Date.now() - gezienOp > 6000;
+    $("verbinding").textContent = !gezienOp ? "Verbinden…" : weg ? "Geen verbinding met het grote scherm…" : "";
+    if (!gezienOp || weg) verb.stuur({ type: "vraag" });
+  }, 3000);
+
+  teken();
+})();
+</script>
+</body>
+</html>

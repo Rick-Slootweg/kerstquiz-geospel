@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verdwaald met Kerst · groot scherm</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="stijl.css">
+<style>
+  body { overflow: hidden; font-size: clamp(13px, min(1.2vw, 2.1vh), 26px); }
+  .fase { position: fixed; inset: 0; display: none; z-index: 2; pointer-events: none; }
+  .fase.aan { display: block; }
+  .fase.aan > * { pointer-events: auto; }
+
+  /* ---------- De wereldbol: één laag achter alles ---------- */
+  #wereld { position: fixed; top: 0; bottom: 0; left: 0; width: 100vw; z-index: 1; transition: opacity 600ms var(--curve); }
+  body[data-fase=lobby] #wereld { left: 30vw; width: 90vw; }
+  body[data-fase=uitslag] #wereld { width: calc(100vw - 34rem); }
+  body[data-fase=einde] #wereld { opacity: 0.35; }
+  body[data-fase=raden]:not(.intro) #wereld { opacity: 0; }
+  #wereld-vervang { position: fixed; top: 0; bottom: 0; left: 0; width: calc(100vw - 34rem); z-index: 1; display: none; }
+  body[data-fase=uitslag].geen-bol #wereld-vervang { display: block; }
+  .vignet { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse at 65% 50%, transparent 35%, rgba(5, 7, 13, 0.85) 100%); }
+  body[data-fase=lobby] .vignet { background: linear-gradient(90deg, var(--grond) 28%, rgba(5, 7, 13, 0.6) 48%, transparent 70%); }
+  body[data-fase=raden]:not(.intro) .vignet, body[data-fase=uitslag] .vignet { display: none; }
+
+  /* Pinnen op de bol */
+  .gpin { position: relative; width: 0; height: 0; pointer-events: none; }
+  .gpin i { position: absolute; width: 18px; height: 18px; left: -9px; top: -9px; border-radius: 50%; background: var(--k); border: 3px solid #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--k) 35%, transparent), 0 0 24px var(--k); animation: ploft 600ms var(--veer) both; }
+  .gpin span { position: absolute; bottom: 16px; left: 0; translate: -50% 0; white-space: nowrap; font-weight: 900; font-size: 15px; padding: 4px 12px; border-radius: 999px; background: rgba(10, 14, 24, 0.85); color: #fff; box-shadow: inset 0 0 0 2px var(--k); animation: komt-op 500ms 150ms var(--curve) both; }
+  .gster { position: relative; width: 0; height: 0; pointer-events: none; }
+  .gster svg { position: absolute; width: 64px; height: 64px; left: -32px; top: -32px; filter: drop-shadow(0 0 18px rgba(240, 194, 123, 0.9)); animation: ster-in 900ms var(--veer) both, ster-puls 2.2s 900ms ease-in-out infinite; }
+  @keyframes ster-in { from { scale: 0; rotate: -180deg; } }
+  @keyframes ster-puls { 50% { scale: 1.15; } }
+
+  /* ---------- Lobby ---------- */
+  #lobby { padding: 6vh 5vw; }
+  .lobby-links { position: absolute; left: 5vw; top: 50%; translate: 0 -50%; width: 44vw; }
+  .lobby-links h1 { font-size: 7rem; line-height: 0.86; letter-spacing: -0.045em; font-weight: 800; margin: 0.25em 0 0.35em; }
+  .lobby-links h1 em { font-style: italic; font-weight: 500; background: linear-gradient(100deg, #fff1d6, var(--goud) 40%, var(--goud-diep) 60%, #fff1d6); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glans 5s ease-in-out infinite; }
+  @keyframes glans { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
+  .inleiding { font-size: 1.5rem; line-height: 1.45; color: var(--zacht); margin: 0 0 2.2rem; max-width: 26ch; }
+  .meedoen { display: flex; gap: 1.6rem; align-items: center; padding: 1.2rem; border-radius: 22px; background: var(--glas); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px var(--lijn); width: max-content; }
+  .qr { background: #fff; padding: 12px; border-radius: 14px; }
+  .qr svg { display: block; width: 11rem; height: 11rem; }
+  .code { font-size: 3rem; letter-spacing: 0.2em; color: var(--goud); margin-top: 0.1em; font-weight: 900; }
+  .teams { display: flex; flex-wrap: wrap; gap: 10px; min-height: 52px; margin: 1.6rem 0 1.4rem; }
+  .teams .pil { font-size: 1.3rem; min-height: 52px; padding: 0 1.3em; }
+  .lobby-voet { display: flex; gap: 1.4rem; align-items: center; }
+  .lobby-voet .knop { min-height: 60px; font-size: 1.2rem; padding: 0 2.6em; }
+
+  /* ---------- Raden ---------- */
+  #pano, #pano-leeg { position: absolute; inset: 0; z-index: 3; clip-path: circle(0% at 50% 50%); }
+  #pano.open, #pano-leeg.open { animation: iris 1100ms var(--curve) forwards; }
+  #pano[hidden], #pano-leeg[hidden] { display: none; }
+  @keyframes iris { to { clip-path: circle(150% at 50% 50%); } }
+  #pano-leeg { display: grid; place-items: center; text-align: center; background: radial-gradient(circle at 50% 40%, #1c2a44, var(--grond)); }
+  #pano-leeg h2 { font-size: 3rem; margin-bottom: 0.4em; }
+  .balk { position: absolute; top: 1.2rem; left: 1.2rem; right: 1.2rem; display: flex; align-items: center; gap: 1.4rem; padding: 0.7rem 0.9rem 0.7rem 1.6rem; border-radius: 22px; background: var(--glas); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px var(--lijn); z-index: 5; }
+  .ronde-label { font-family: Fraunces, serif; font-size: 1.9rem; font-weight: 600; white-space: nowrap; }
+  .ronde-label span { color: var(--goud); }
+  .chips { display: flex; gap: 10px; flex: 1; justify-content: center; flex-wrap: wrap; }
+  .chips .pil { transition: background-color 400ms var(--curve), color 400ms var(--curve), scale 400ms var(--veer); }
+  .chips .pil.klaar { background: var(--k); color: #0a0d14; scale: 1.06; }
+  .chips .pil.klaar .stip { background: #0a0d14 !important; box-shadow: none; }
+  .chips .pil.klaar::after { content: "✓"; font-weight: 900; }
+  .klok { position: relative; width: 5.2rem; height: 5.2rem; flex: none; }
+  .klok svg { width: 100%; height: 100%; rotate: -90deg; }
+  .klok circle { fill: none; stroke-width: 7; }
+  .klok .baan { stroke: rgba(255, 255, 255, 0.12); }
+  .klok .rest { stroke: var(--goud); stroke-linecap: round; transition: stroke-dashoffset 220ms linear, stroke 300ms; }
+  .klok b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.9rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .klok.krap .rest { stroke: var(--fout); }
+  .klok.krap { animation: hartslag 1s ease-in-out infinite; }
+  .klok.krap b { color: var(--fout); }
+  @keyframes hartslag { 15% { scale: 1.12; } 30% { scale: 1; } }
+  .hulp { position: absolute; bottom: 1.4rem; right: 1.4rem; z-index: 5; }
+  .melding { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 8; font-family: Fraunces, serif; font-weight: 800; font-size: 7rem; letter-spacing: -0.03em; padding: 0.15em 0.6em; border-radius: 30px; background: var(--glas); backdrop-filter: blur(16px); white-space: nowrap; animation: stempel 700ms var(--veer) both; }
+  @keyframes stempel { from { scale: 2.2; opacity: 0; filter: blur(12px); } }
+
+  body.intro .balk, body.intro .hulp { opacity: 0; }
+  .balk, .hulp { transition: opacity 500ms var(--curve); }
+  /* Intro van een ronde */
+  #intro { position: fixed; inset: 0; z-index: 9; display: none; place-items: center; text-align: center; pointer-events: none; }
+  body.intro #intro { display: grid; }
+  #intro .label { font-size: 1.3rem; animation: komt-op 600ms var(--curve) both; }
+  #intro h1 { font-size: 13rem; font-weight: 800; line-height: 0.9; letter-spacing: -0.05em; animation: stempel 800ms var(--veer) both; text-shadow: 0 0 80px rgba(240, 194, 123, 0.35); }
+  #intro h1 span { color: var(--goud); font-style: italic; font-weight: 500; }
+  #aftel { font-family: Fraunces, serif; font-weight: 800; font-size: 6rem; color: var(--goud); height: 1.2em; margin-top: 0.2em; }
+  #aftel span { display: inline-block; animation: aftel 800ms var(--curve) both; }
+  @keyframes aftel { 0% { scale: 2; opacity: 0; } 25% { scale: 1; opacity: 1; } 80% { opacity: 1; } 100% { scale: 0.7; opacity: 0; } }
+
+  /* ---------- Uitslag ---------- */
+  .paneel { position: absolute; top: 0; right: 0; bottom: 0; width: 34rem; padding: 3rem 2.6rem 2.2rem; display: flex; flex-direction: column; background: linear-gradient(180deg, #0c111d, #070a12); box-shadow: -1px 0 0 var(--lijn); overflow: hidden; }
+  .paneel h2 { font-size: 3.3rem; line-height: 0.98; margin: 0.35em 0 0.4em; font-weight: 800; }
+  .paneel h2.onthuld { animation: stempel 800ms var(--veer) both; }
+  .weetje { color: var(--zacht); font-size: 1.15rem; line-height: 1.5; margin: 0 0 1.8rem; min-height: 3em; }
+  .rijen { display: grid; gap: 10px; }
+  .rij { display: grid; grid-template-columns: auto 1fr auto; column-gap: 0.9rem; align-items: center; padding: 0.95rem 1.1rem; border-radius: 16px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px var(--lijn); animation: rij-in 650ms var(--veer) both; }
+  @keyframes rij-in { from { opacity: 0; translate: 40px 0; scale: 0.96; } }
+  .rij.beste { background: linear-gradient(100deg, rgba(240, 194, 123, 0.22), rgba(240, 194, 123, 0.05)); box-shadow: inset 0 0 0 1px rgba(240, 194, 123, 0.6); }
+  .rij .naam { font-weight: 900; font-size: 1.25rem; }
+  .rij .pt { font-family: Fraunces, serif; font-weight: 800; font-size: 2.1rem; text-align: right; line-height: 1; }
+  .rij.beste .pt { color: var(--goud); }
+  .rij .af { grid-column: 2 / 3; color: var(--zacht); font-size: 0.95rem; margin-top: 0.2rem; }
+  .rij .tot { grid-column: 3 / 4; color: var(--zacht); font-size: 0.9rem; text-align: right; }
+  .badge { font-size: 0.7rem; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: #1a1205; background: var(--goud); padding: 2px 8px; border-radius: 999px; margin-left: 0.5em; vertical-align: middle; }
+  .duw { margin-top: auto; padding-top: 1.6rem; display: flex; gap: 1rem; align-items: center; opacity: 0.25; transition: opacity 500ms var(--curve); }
+  .duw.klaar { opacity: 1; }
+  .duw .zacht { font-size: 0.9rem; }
+
+  /* ---------- Einde ---------- */
+  #einde { display: none; }
+  #einde.aan { display: grid; place-items: center; text-align: center; }
+  .einde-binnen { width: min(1100px, 86vw); }
+  #einde .label { font-size: 1.2rem; }
+  .spanning { font-family: Fraunces, serif; font-style: italic; font-size: 3rem; color: var(--zacht); height: 1.4em; margin: 1rem 0 0; }
+  .winnaar { min-height: 14rem; display: grid; place-items: center; }
+  .winnaar h1 { font-size: 10rem; line-height: 0.9; letter-spacing: -0.05em; font-weight: 800; animation: winnaar 1100ms var(--veer) both; text-shadow: 0 0 60px var(--k), 0 0 140px var(--k); }
+  .winnaar .score { font-family: Fraunces, serif; font-size: 3rem; color: var(--goud); animation: komt-op 700ms 500ms var(--curve) both; }
+  @keyframes winnaar { 0% { scale: 3; opacity: 0; filter: blur(20px); } 60% { opacity: 1; filter: blur(0); } }
+  .stand { display: grid; gap: 10px; margin-top: 2.4rem; text-align: left; }
+  .stand .rij { grid-template-columns: 3.2rem auto 1fr auto; }
+  .stand .plaats { font-family: Fraunces, serif; font-size: 2rem; color: var(--zacht); }
+  .stand .naam { font-size: 1.6rem; }
+  .stand .pt { font-size: 2rem; }
+  .einde-voet { margin-top: 2.4rem; opacity: 0; transition: opacity 600ms; }
+  .einde-voet.klaar { opacity: 1; }
+
+  .modus { position: fixed; bottom: 10px; left: 14px; z-index: 50; font-size: 0.75rem; color: var(--zacht); }
+  canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 30; pointer-events: none; }
+</style>
+</head>
+<body data-fase="lobby">
+<div id="wereld"></div>
+<div id="wereld-vervang"></div>
+<div class="vignet"></div>
+
+<section class="fase" id="lobby">
+  <div class="lobby-links">
+    <div class="label">Kerstquiz Leeff &amp; Gift Stories</div>
+    <h1>Verdwaald met <em>Kerst</em></h1>
+    <p class="inleiding">We zetten je ergens op de wereld neer. Weet jij waar je bent?</p>
+    <div class="meedoen">
+      <div class="qr" id="qr"></div>
+      <div>
+        <div class="zacht" style="font-size:1.15rem;line-height:1.4">Scan met één telefoon<br>per team, of vul in:</div>
+        <div class="code" id="code">····</div>
+        <div class="zacht" style="font-size:0.95rem"><span id="aantal-rondes">6 rondes</span> · <span id="seconden">45</span> seconden per ronde</div>
+      </div>
+    </div>
+    <div class="teams" id="lobby-teams"></div>
+    <div class="lobby-voet"><button class="knop" id="start" disabled>Start het spel</button><span class="zacht" id="start-hint">Wachten op de teams…</span></div>
+  </div>
+</section>
+
+<section class="fase" id="raden">
+  <div id="pano"></div>
+  <div id="pano-leeg" hidden><div><h2>Hier komt Street View</h2><p class="zacht">Nog geen Google-sleutel ingevuld in config.js. Dit is de testmodus.</p><p class="zacht" id="leeg-hint"></p></div></div>
+  <div class="balk">
+    <div class="ronde-label" id="r-label">Ronde 1</div>
+    <div class="chips" id="chips"></div>
+    <div class="klok" id="klok"><svg viewBox="0 0 80 80"><circle class="baan" cx="40" cy="40" r="34"/><circle class="rest" id="klok-rest" cx="40" cy="40" r="34" stroke-dasharray="213.6" stroke-dashoffset="0"/></svg><b id="timer">45</b></div>
+  </div>
+  <div class="hulp"><button class="knop omlijnd" id="stop">Stop ronde</button></div>
+  <div id="melding-plek"></div>
+</section>
+
+<div id="intro"><div><div class="label" id="intro-thema"></div><h1 id="intro-titel">Ronde 1</h1><div id="aftel"></div></div></div>
+
+<section class="fase" id="uitslag">
+  <aside class="paneel">
+    <div class="label" id="u-thema"></div>
+    <h2 id="u-naam">Waar waren we?</h2>
+    <p class="weetje" id="u-weetje"></p>
+    <div class="rijen" id="u-rijen"></div>
+    <div class="duw" id="duw"><button class="knop" id="volgende">Volgende ronde</button><span class="zacht">of spatiebalk</span></div>
+  </aside>
+</section>
+
+<section class="fase" id="einde">
+  <div class="einde-binnen">
+    <div class="label">Eindstand</div>
+    <div class="spanning" id="spanning"></div>
+    <div class="winnaar" id="winnaar"></div>
+    <div class="stand" id="stand"></div>
+    <div class="einde-voet" id="einde-voet"><button class="knop omlijnd" id="opnieuw">Nieuw spel</button></div>
+  </div>
+</section>
+
+<div class="modus" id="modus"></div>
+
+<script src="config.js"></script>
+<script src="plekken.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="lib/globe.gl.min.js"></script>
+<script src="lib/confetti.min.js"></script>
+<script src="spel.js"></script>
+<script>
+(function () {
+  const S = window.Spel;
+  const cfg = window.SPEL_CONFIG;
+  const PLEKKEN = window.SPEL_PLEKKEN;
+  const OPSLAG = "geospel-scherm";
+  const INTRO_MS = 4400;
+  const $ = (id) => document.getElementById(id);
+  const wacht = (ms) => new Promise((r) => setTimeout(r, ms));
+  const STER = '<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="#f0c27b" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+  const confetti = window.confetti ? window.confetti.create(Object.assign(document.body.appendChild(document.createElement("canvas")), { className: "confetti" }), { resize: true }) : () => {};
+
+  // ---------- Toestand ----------
+  let st = laad();
+  if (!st) { st = nieuw(); bewaar(); }  // meteen bewaren, anders krijgt een herlaadactie een nieuwe code
+  function nieuw() { return { kamer: S.willekeurigeCode(), fase: "lobby", ronde: 0, eindigtOp: 0, introTot: 0, teams: [], gokken: {} }; }
+  function laad() { try { return JSON.parse(localStorage.getItem(OPSLAG)); } catch { return null; } }
+  function bewaar() { localStorage.setItem(OPSLAG, JSON.stringify(st)); }
+  let onthuld = false;   // klaar met de onthulling op het grote scherm (dan pas mogen telefoons de uitslag zien)
+
+  // ---------- Verbinding ----------
+  const verb = S.verbind(st.kamer, opBericht);
+  $("modus").textContent = verb.modus === "live" ? "" : "Testmodus: werkt alleen met tabbladen in deze browser";
+
+  function opBericht(m) {
+    if (!m || !m.type) return;
+    if (m.type === "meld") {
+      let t = st.teams.find((x) => x.id === m.id);
+      if (!t && st.teams.length < S.TEAMKLEUREN.length) {
+        t = { id: m.id, naam: String(m.naam || "Team").slice(0, 24), kleur: S.TEAMKLEUREN[st.teams.length], totaal: 0 };
+        st.teams.push(t);
+        bewaar();
+        if (st.fase === "lobby") { tekenLobby(); flitsTeam(t); }
+      }
+      zend();
+    }
+    if (m.type === "gok" && st.fase === "raden" && m.ronde === st.ronde && Date.now() >= st.introTot) {
+      const r = (st.gokken[st.ronde] ||= {});
+      if (!st.teams.find((x) => x.id === m.id) || r[m.id]) { zend(); return; }
+      const plek = PLEKKEN[st.ronde];
+      const gok = { lat: +m.lat, lng: S.lengteNormaal(+m.lng) };
+      const afstand = S.afstandKm(gok, plek);
+      r[m.id] = { ...gok, km: afstand, punten: S.punten(afstand) };
+      bewaar(); tekenChips(); zend();
+      if (Object.keys(r).length >= st.teams.length) eindeRonde("Iedereen heeft geraden!");
+    }
+    if (m.type === "vraag") zend();
+  }
+
+  function zend() {
+    const r = st.gokken[st.ronde] || {};
+    const b = {
+      type: "staat", fase: st.fase, ronde: st.ronde, totaal: PLEKKEN.length,
+      label: S.rondeLabel(PLEKKEN, st.ronde), proef: !!PLEKKEN[st.ronde].proef,
+      introRest: st.fase === "raden" ? Math.max(0, st.introTot - Date.now()) : 0,
+      resterend: st.fase === "raden" ? Math.max(0, st.eindigtOp - Date.now()) : 0,
+      teams: st.teams.map((t) => ({ id: t.id, naam: t.naam, kleur: t.kleur, totaal: t.totaal })),
+      ingeleverd: Object.keys(r),
+      // Pas na de intro, zodat niemand vooruit kan kijken.
+      beeld: st.fase === "raden" && Date.now() >= st.introTot && huidigBeeld && huidigBeeld.ronde === st.ronde ? huidigBeeld : null,
+      onthuld,
+    };
+    if ((st.fase === "uitslag" || st.fase === "einde") && onthuld) {
+      const p = PLEKKEN[st.ronde];
+      b.plek = { naam: p.naam, lat: p.lat, lng: p.lng };
+      b.uitslag = r;
+    }
+    verb.stuur(b);
+  }
+  setInterval(zend, 2000);
+
+  // ---------- Stappen ----------
+  function startRonde(n) {
+    st.ronde = n; st.fase = "raden";
+    st.introTot = Date.now() + INTRO_MS;
+    st.eindigtOp = st.introTot + cfg.rondeSeconden * 1000;
+    st.gokken[n] = st.gokken[n] || {};
+    onthuld = false;
+    bewaar(); teken(); zend();
+  }
+  let rondeKlaar = false;
+  async function eindeRonde(tekst) {
+    if (st.fase !== "raden" || rondeKlaar) return;
+    rondeKlaar = true;
+    $("melding-plek").innerHTML = `<div class="melding">${tekst}</div>`;
+    await wacht(1600);
+    rondeKlaar = false;
+    $("melding-plek").innerHTML = "";
+    if (st.fase !== "raden") return;
+    st.fase = "uitslag";
+    st.teams.forEach((t) => { t.totaal = somVan(t.id); });
+    onthuld = false;
+    bewaar(); teken(); zend();
+  }
+  function somVan(teamId) {
+    let s = 0;
+    for (let i = 0; i <= st.ronde; i++) { if (PLEKKEN[i].proef) continue; const g = (st.gokken[i] || {})[teamId]; if (g) s += g.punten; }
+    return s;
+  }
+  function volgende() {
+    if (overslaan()) return;
+    if (st.fase === "lobby" && st.teams.length) startRonde(0);
+    else if (st.fase === "uitslag") {
+      if (st.ronde + 1 < PLEKKEN.length) startRonde(st.ronde + 1);
+      else { st.fase = "einde"; onthuld = false; bewaar(); teken(); zend(); }
+    }
+  }
+
+  $("start").onclick = volgende;
+  $("volgende").onclick = volgende;
+  $("stop").onclick = () => eindeRonde("Tijd!");
+  $("opnieuw").onclick = () => { if (confirm("Nieuw spel beginnen? De scores worden gewist.")) { localStorage.removeItem(OPSLAG); location.reload(); } };
+  document.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && e.target.tagName !== "BUTTON") { e.preventDefault(); volgende(); }
+  });
+
+  // Klok
+  let vorigeSec = null;
+  setInterval(() => {
+    if (st.fase !== "raden" || Date.now() < st.introTot) return;
+    const totaal = cfg.rondeSeconden * 1000;
+    const restMs = Math.max(0, st.eindigtOp - Date.now());
+    const rest = Math.ceil(restMs / 1000);
+    if (rest !== vorigeSec) { $("timer").textContent = rest; vorigeSec = rest; }
+    $("klok-rest").style.strokeDashoffset = 213.6 * (1 - restMs / totaal);
+    $("klok").classList.toggle("krap", rest <= 10 && rest > 0);
+    if (restMs <= 0) eindeRonde("Tijd!");
+  }, 100);
+
+  // ---------- De wereldbol ----------
+  let bol = null;
+  function maakBol() {
+    if (bol !== null) return bol;
+    try {
+      const c = document.createElement("canvas");
+      if (!window.Globe || !(c.getContext("webgl2") || c.getContext("webgl"))) throw new Error("geen webgl");
+      const el = $("wereld");
+      let g;
+      try { g = new window.Globe(el, { animateIn: true }); } catch { g = window.Globe({ animateIn: true })(el); }
+      g.globeImageUrl("lib/aarde-nacht.jpg")
+        .bumpImageUrl("lib/aarde-relief.png")
+        .backgroundImageUrl("lib/sterren.png")
+        .showAtmosphere(true).atmosphereColor("#f0c27b").atmosphereAltitude(0.22)
+        .arcColor("kleur").arcStroke("dikte").arcDashLength("dash").arcDashGap("gat").arcDashInitialGap("start").arcDashAnimateTime("tijd").arcAltitudeAutoScale(0.42)
+        .ringColor(() => (t) => `rgba(240,194,123,${1 - t})`).ringMaxRadius("max").ringPropagationSpeed("snel").ringRepeatPeriod("periode")
+        .htmlElement((d) => d.el)
+        .width(el.clientWidth).height(el.clientHeight);
+      // Op een scherm met hoge pixeldichtheid (4K, retina) niet meer pixels tekenen dan nodig: scheelt haperen.
+      if (g.renderer) g.renderer().setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      const c2 = g.controls();
+      c2.autoRotate = true; c2.autoRotateSpeed = 0.5; c2.enableZoom = false;
+      g.pointOfView({ lat: 25, lng: 10, altitude: 1.75 });
+      bol = g;
+    } catch (e) {
+      console.warn("Wereldbol niet beschikbaar, terugval op platte kaart", e);
+      bol = false;
+      document.body.classList.add("geen-bol");
+    }
+    return bol;
+  }
+  function bolMaat() {
+    if (!bol) return;
+    const el = $("wereld");
+    requestAnimationFrame(() => bol.width(el.clientWidth).height(el.clientHeight));
+  }
+  function bolLeeg() {
+    if (!bol) return;
+    bol.arcsData([]).ringsData([]).htmlElementsData([]);
+  }
+  function bolTextuur(dag) { if (bol) bol.globeImageUrl(dag ? "lib/aarde-dag.jpg" : "lib/aarde-nacht.jpg"); }
+  function draai(snelheid) { if (bol) { bol.controls().autoRotate = snelheid > 0; bol.controls().autoRotateSpeed = snelheid; } }
+
+  // Sierlijke vluchten tussen wereldsteden in de lobby (geen van de speelplekken).
+  const STEDEN = [[52.37, 4.9], [35.68, 139.69], [-33.92, 18.42], [-22.9, -43.2], [25.2, 55.27], [1.35, 103.82], [34.05, -118.24], [19.08, 72.88], [19.43, -99.13], [-1.29, 36.82], [13.75, 100.5], [-34.6, -58.38], [49.28, -123.12], [30.04, 31.24]];
+  let vluchten = [], vluchtKlok = null;
+  function startVluchten() {
+    if (!bol || vluchtKlok) return;
+    vluchtKlok = setInterval(() => {
+      const a = STEDEN[Math.floor(Math.random() * STEDEN.length)];
+      let b = a; while (b === a) b = STEDEN[Math.floor(Math.random() * STEDEN.length)];
+      vluchten.push({ startLat: a[0], startLng: a[1], endLat: b[0], endLng: b[1], kleur: ["rgba(240,194,123,0)", "rgba(240,194,123,0.95)"], dikte: 0.5, dash: 0.35, gat: 1.2, start: 1, tijd: 2600, t: Date.now() });
+      vluchten = vluchten.filter((v) => Date.now() - v.t < 7000);
+      bol.arcsData(vluchten.slice());
+    }, 900);
+  }
+  function stopVluchten() { clearInterval(vluchtKlok); vluchtKlok = null; vluchten = []; }
+
+  function flitsTeam(t) {
+    confetti({ particleCount: 60, spread: 70, startVelocity: 35, origin: { x: 0.25, y: 0.75 }, colors: [t.kleur, "#f0c27b", "#ffffff"] });
+  }
+
+  // ---------- Tekenen ----------
+  let huidig = null;
+  function teken() {
+    const nieuweFase = huidig !== st.fase + ":" + st.ronde;
+    huidig = st.fase + ":" + st.ronde;
+    document.body.dataset.fase = st.fase;
+    if (st.fase !== "raden") document.body.classList.remove("intro");
+    ["lobby", "raden", "uitslag", "einde"].forEach((f) => $(f).classList.toggle("aan", st.fase === f));
+    maakBol(); bolMaat();
+    if (st.fase !== "lobby") stopVluchten();
+    if (st.fase === "lobby") { tekenLobby(); bolLeeg(); bolTextuur(false); draai(0.5); startVluchten(); if (bol) bol.pointOfView({ lat: 25, lng: 10, altitude: 1.75 }, 1500); }
+    if (st.fase === "raden" && nieuweFase) tekenRaden();
+    if (st.fase === "uitslag" && nieuweFase) onthulling();
+    if (st.fase === "einde" && nieuweFase) finale();
+  }
+
+  function pil(t, extra) {
+    return `<span class="pil ${extra || ""}" style="--k:${t.kleur}"><span class="stip" style="background:${t.kleur};color:${t.kleur}"></span>${S.esc(t.naam)}</span>`;
+  }
+
+  let lobbyGetoond = 0;
+  function tekenLobby() {
+    const url = new URL("team.html?k=" + st.kamer, location.href).toString();
+    const qr = qrcode(0, "M"); qr.addData(url); qr.make();
+    $("qr").innerHTML = qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true });
+    $("qr").title = url;
+    $("code").textContent = st.kamer;
+    const aantal = S.echteRondes(PLEKKEN), metProef = PLEKKEN.some((p) => p.proef);
+    $("aantal-rondes").textContent = aantal + " rondes" + (metProef ? " plus een proefronde" : "");
+    $("seconden").textContent = cfg.rondeSeconden;
+    $("lobby-teams").innerHTML = st.teams.map((t, i) => pil(t, i >= lobbyGetoond ? "ploft" : "")).join("");
+    lobbyGetoond = st.teams.length;
+    $("start").disabled = !st.teams.length;
+    $("start-hint").textContent = st.teams.length ? st.teams.length + (st.teams.length === 1 ? " team doet mee" : " teams doen mee") : "Wachten op de teams…";
+  }
+
+  function tekenChips() {
+    const r = st.gokken[st.ronde] || {};
+    $("chips").innerHTML = st.teams.map((t) => pil(t, r[t.id] ? "klaar" : "")).join("");
+  }
+
+  async function tekenRaden() {
+    const plek = PLEKKEN[st.ronde];
+    $("r-label").innerHTML = S.rondeLabel(PLEKKEN, st.ronde).replace(/(\d+)/g, "<span>$1</span>");
+    $("timer").textContent = cfg.rondeSeconden;
+    $("klok-rest").style.strokeDashoffset = 0;
+    $("klok").classList.remove("krap");
+    tekenChips();
+    ["pano", "pano-leeg"].forEach((id) => $(id).classList.remove("open"));
+    toonPanorama(plek);
+
+    const introRest = st.introTot - Date.now();
+    if (introRest > 600) {
+      // Intro: de bol draait hard rond, groot rondenummer, aftellen, dan gaat het beeld open als een iris.
+      bolLeeg(); bolTextuur(false); draai(28);
+      if (bol) bol.pointOfView({ lat: 20, lng: Math.random() * 360 - 180, altitude: 2.6 }, 800);
+      document.body.classList.add("intro");
+      if (plek.proef) {
+        $("intro-titel").innerHTML = "Proef<span>ronde</span>";
+        $("intro-thema").textContent = "Even oefenen, telt niet mee";
+      } else {
+        const nr = PLEKKEN.slice(0, st.ronde + 1).filter((p) => !p.proef).length;
+        $("intro-titel").innerHTML = "Ronde <span>" + nr + "</span>";
+        $("intro-thema").textContent = st.ronde + 1 === PLEKKEN.length ? "Laatste ronde" : "Waar zijn we nu?";
+      }
+      $("aftel").innerHTML = "";
+      const start = st.introTot - INTRO_MS;
+      const plan = [[1300, "3"], [2100, "2"], [2900, "1"]];
+      for (const [op, tekst] of plan) {
+        const ms = start + op - Date.now();
+        if (ms > -400) { await wacht(Math.max(0, ms)); if (st.fase !== "raden") return; $("aftel").innerHTML = `<span>${tekst}</span>`; }
+      }
+      await wacht(Math.max(0, st.introTot - 700 - Date.now()));
+    }
+    if (st.fase !== "raden") return;
+    document.body.classList.remove("intro");
+    draai(0.5);
+    ["pano", "pano-leeg"].forEach((id) => $(id).classList.add("open"));
+    zend();
+  }
+
+  // Street View
+  let googleKlaar = null, panorama = null;
+  let huidigBeeld = null;   // het Street View-beeld van deze ronde, ook voor de telefoons
+  function laadGoogle() {
+    if (googleKlaar) return googleKlaar;
+    googleKlaar = new Promise((ok, mis) => {
+      window.__googleKlaar = ok;
+      const s = document.createElement("script");
+      s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(cfg.googleMapsKey) + "&v=weekly&libraries=geometry&callback=__googleKlaar";
+      s.onerror = mis;
+      document.head.appendChild(s);
+    });
+    return googleKlaar;
+  }
+  async function toonPanorama(plek) {
+    if (!cfg.googleMapsKey) {
+      $("pano").hidden = true; $("pano-leeg").hidden = false;
+      $("leeg-hint").textContent = "Alleen in de testmodus zichtbaar: " + plek.naam + ".";
+      return;
+    }
+    $("pano").hidden = false; $("pano-leeg").hidden = true;
+    await laadGoogle();
+    const g = google.maps;
+    if (!panorama) {
+      panorama = new g.StreetViewPanorama($("pano"), {
+        addressControl: false, showRoadLabels: false, fullscreenControl: false,
+        motionTracking: false, motionTrackingControl: false, panControl: false,
+        enableCloseButton: false, linksControl: true, clickToGo: true, zoomControl: true,
+      });
+    }
+    new g.StreetViewService().getPanorama(
+      plek.beeldId ? { pano: plek.beeldId } :
+      { location: plek.zoekBij ? { lat: plek.zoekBij[0], lng: plek.zoekBij[1] } : { lat: plek.lat, lng: plek.lng }, radius: plek.zoekBij ? 30 : 300, preference: g.StreetViewPreference.NEAREST, sources: [g.StreetViewSource.GOOGLE] },
+      (data, status) => {
+        if (status === "OK") {
+          panorama.setPano(data.location.pano);
+          const richting = plek.kijkrichting ?? g.geometry.spherical.computeHeading(data.location.latLng, new g.LatLng(plek.lat, plek.lng));
+          const kijk = { heading: richting, pitch: plek.kijkhoogte ?? 5 };
+          panorama.setPov(kijk);
+          g.event.addListenerOnce(panorama, "status_changed", () => panorama.setPov(kijk));
+          setTimeout(() => panorama.setPov(kijk), 800);
+          panorama.setZoom(0);
+          panorama.setVisible(true);
+          huidigBeeld = { ronde: st.ronde, id: data.location.pano, richting, hoogte: plek.kijkhoogte ?? 5 };
+          zend();
+        } else {
+          $("pano").hidden = true; $("pano-leeg").hidden = false;
+          $("leeg-hint").textContent = "Geen Street View gevonden bij " + plek.naam + ". Verplaats de plek in plekken-bron.js.";
+        }
+      }
+    );
+  }
+
+  // ---------- Onthulling na een ronde ----------
+  let lopend = null;   // { overslaan: fn }
+  function overslaan() {
+    if (lopend) { const l = lopend; lopend = null; l.klaar(); return true; }
+    return false;
+  }
+
+  function telOp(el, tot, ms, fmt) {
+    const t0 = performance.now();
+    (function stap(n) {
+      const p = Math.min(1, (n - t0) / ms);
+      el.textContent = fmt(tot * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(stap);
+    })(t0);
+  }
+
+  // Middelpunt en spreiding van een set punten, voor de camera.
+  function camera(punten) {
+    let x = 0, y = 0, z = 0;
+    punten.forEach(([la, ln]) => {
+      const a = (la * Math.PI) / 180, b = (ln * Math.PI) / 180;
+      x += Math.cos(a) * Math.cos(b); y += Math.cos(a) * Math.sin(b); z += Math.sin(a);
+    });
+    const lng = (Math.atan2(y, x) * 180) / Math.PI;
+    const lat = (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI;
+    let max = 0;
+    punten.forEach(([la, ln]) => { max = Math.max(max, S.afstandKm({ lat, lng }, { lat: la, lng: ln }) / 111); });
+    return { lat, lng, altitude: Math.min(2.8, Math.max(0.35, 0.25 + max / 34)) };
+  }
+
+  function pinEl(t) {
+    const el = document.createElement("div");
+    el.className = "gpin"; el.style.setProperty("--k", t.kleur);
+    el.innerHTML = `<i></i><span>${S.esc(t.naam)}</span>`;
+    return el;
+  }
+  function sterEl() { const el = document.createElement("div"); el.className = "gster"; el.innerHTML = STER; return el; }
+
+  async function onthulling() {
+    const plek = PLEKKEN[st.ronde];
+    const r = st.gokken[st.ronde] || {};
+    const doel = [plek.lat, plek.lng];
+    const metGok = st.teams.filter((t) => r[t.id]).sort((a, b) => r[a.id].punten - r[b.id].punten);   // slechtste eerst
+    const zonder = st.teams.filter((t) => !r[t.id]);
+    const beste = metGok[metGok.length - 1];
+
+    $("u-thema").textContent = plek.proef ? "Proefronde · telt niet mee" : S.rondeLabel(PLEKKEN, st.ronde).replace(/ van \d+/, "") + " · " + plek.thema;
+    $("u-naam").textContent = "Waar waren we?";
+    $("u-naam").classList.remove("onthuld");
+    $("u-weetje").textContent = "";
+    $("u-rijen").innerHTML = "";
+    $("duw").classList.remove("klaar");
+    $("volgende").textContent = st.ronde + 1 >= PLEKKEN.length ? "Naar de eindstand" : plek.proef ? "Start ronde 1" : "Volgende ronde";
+
+    let gestopt = false;
+    const html = [];
+    const pinPunten = metGok.map((t) => [r[t.id].lat, r[t.id].lng]);
+
+    function rij(t, extra) {
+      const g = r[t.id];
+      const el = document.createElement("div");
+      el.className = "rij" + (extra ? " " + extra : "");
+      el.innerHTML = `<span class="stip" style="background:${t.kleur};color:${t.kleur}"></span><span class="naam">${S.esc(t.naam)}${extra === "beste" ? '<span class="badge">Dichtstbij</span>' : ""}</span><span class="pt">+0</span>
+        <span class="af">${g ? "0 km ernaast" : "niet op tijd geraden"}</span><span class="tot">${plek.proef ? "telt niet mee" : "totaal " + S.getal(t.totaal)}</span>`;
+      $("u-rijen").prepend(el);
+      if (g) {
+        telOp(el.querySelector(".pt"), g.punten, 1100, (v) => "+" + S.getal(v));
+        telOp(el.querySelector(".af"), g.km, 1100, (v) => S.km(v) + " ernaast");
+      }
+    }
+
+    function eindbeeld() {
+      gestopt = true;
+      bolLeeg();
+      $("u-naam").textContent = plek.naam;
+      $("u-weetje").textContent = plek.weetje;
+      $("u-rijen").innerHTML = "";
+      zonder.forEach((t) => rij(t));
+      metGok.forEach((t) => rij(t, t === beste ? "beste" : ""));
+      if (bol) {
+        bol.htmlElementsData([...metGok.map((t) => ({ lat: r[t.id].lat, lng: r[t.id].lng, el: pinEl(t) })), { lat: plek.lat, lng: plek.lng, el: sterEl() }]);
+        bol.ringsData([{ lat: plek.lat, lng: plek.lng, max: 7, snel: 2.5, periode: 1100 }]);
+        bol.arcsData(bogen(metGok, r, plek));
+        bol.pointOfView(camera([doel, ...pinPunten]), 1200);
+      } else vervangKaart(plek, r, metGok);
+      $("duw").classList.add("klaar");
+      onthuld = true; zend();
+    }
+
+    lopend = { klaar: eindbeeld };
+
+    if (!bol) { vervangKaart(plek, r, []); }
+    bolLeeg(); bolTextuur(true); draai(0);
+    if (bol) bol.pointOfView(camera(pinPunten.length ? pinPunten : [doel]), 1600);
+    await wacht(1500); if (gestopt) return;
+
+    // 1. De spelden vallen een voor een, slechtste gok eerst.
+    for (const t of metGok) {
+      html.push({ lat: r[t.id].lat, lng: r[t.id].lng, el: pinEl(t) });
+      if (bol) bol.htmlElementsData(html.slice());
+      await wacht(650); if (gestopt) return;
+    }
+    if (!bol) vervangKaart(plek, r, metGok, true);
+    await wacht(700); if (gestopt) return;
+
+    // 2. Onthulling van de echte plek.
+    if (bol) {
+      bol.htmlElementsData([...html, { lat: plek.lat, lng: plek.lng, el: sterEl() }]);
+      bol.ringsData([{ lat: plek.lat, lng: plek.lng, max: 7, snel: 2.5, periode: 1100 }]);
+      bol.pointOfView(camera([doel, ...pinPunten]), 1400);
+    } else vervangKaart(plek, r, metGok);
+    $("u-naam").textContent = plek.naam;
+    $("u-naam").classList.add("onthuld");
+    await wacht(700); if (gestopt) return;
+    $("u-weetje").textContent = plek.weetje;
+    $("u-weetje").classList.add("komt-op");
+
+    // 3. Kometen van elke gok naar de ster.
+    if (bol) bol.arcsData(bogen(metGok, r, plek));
+    await wacht(900); if (gestopt) return;
+
+    // 4. De scores, slechtste eerst, de beste komt bovenaan.
+    zonder.forEach((t) => rij(t));
+    for (const t of metGok) {
+      rij(t, t === beste ? "beste" : "");
+      if (t === beste && r[t.id].punten >= 4000) {
+        confetti({ particleCount: 140, spread: 90, origin: { x: 0.35, y: 0.55 }, colors: [t.kleur, "#f0c27b", "#fff"] });
+      }
+      await wacht(t === metGok[metGok.length - 2] ? 1300 : 900); if (gestopt) return;
+    }
+    if (bol) bol.pointOfView({ lat: plek.lat, lng: plek.lng, altitude: Math.max(0.3, camera([doel, ...pinPunten]).altitude * 0.75) }, 2600);
+    lopend = null;
+    $("duw").classList.add("klaar");
+    onthuld = true; zend();
+  }
+
+  function boog(t, g, plek) {
+    return { startLat: g.lat, startLng: g.lng, endLat: plek.lat, endLng: plek.lng, kleur: [t.kleur, "#f0c27b"], dikte: 0.55, dash: 0.4, gat: 0.25, start: 1, tijd: 1600 };
+  }
+  // Een vaste, doorzichtige baan onder de komeet, zodat de hele boog zichtbaar blijft.
+  function bogen(teams, r, plek) {
+    const uit = [];
+    teams.forEach((t) => {
+      const g = r[t.id];
+      uit.push({ startLat: g.lat, startLng: g.lng, endLat: plek.lat, endLng: plek.lng, kleur: [t.kleur + "55", "rgba(240,194,123,0.35)"], dikte: 0.25, dash: 1, gat: 0, start: 0, tijd: 0 });
+      uit.push(boog(t, g, plek));
+    });
+    return uit;
+  }
+
+  // Terugval zonder WebGL: platte kaart.
+  let vkaart = null, vlaag = null;
+  function vervangKaart(plek, r, teams, zonderDoel) {
+    if (!vkaart) {
+      vkaart = L.map("wereld-vervang", { zoomControl: false, worldCopyJump: true });
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 18 }).addTo(vkaart);
+    }
+    vkaart.invalidateSize();
+    if (vlaag) vlaag.remove();
+    vlaag = L.layerGroup().addTo(vkaart);
+    const pt = [];
+    teams.forEach((t) => {
+      const g = r[t.id];
+      pt.push([g.lat, g.lng]);
+      L.marker([g.lat, g.lng], { icon: L.divIcon({ className: "", html: `<div class="speld" style="background:${t.kleur}"></div>`, iconSize: [24, 24], iconAnchor: [12, 28] }) }).addTo(vlaag);
+      if (!zonderDoel) L.polyline([[g.lat, g.lng], [plek.lat, plek.lng]], { color: t.kleur, weight: 3, dashArray: "6 8" }).addTo(vlaag);
+    });
+    if (!zonderDoel) { pt.push([plek.lat, plek.lng]); L.marker([plek.lat, plek.lng], { icon: L.divIcon({ className: "", html: `<div style="width:40px;height:40px">${STER}</div>`, iconSize: [40, 40], iconAnchor: [20, 20] }) }).addTo(vlaag); }
+    if (pt.length > 1) vkaart.fitBounds(L.latLngBounds(pt), { padding: [80, 80], maxZoom: 12 });
+    else if (pt.length) vkaart.setView(pt[0], 5);
+    else vkaart.setView([25, 10], 2);
+  }
+
+  // ---------- Finale ----------
+  async function finale() {
+    const rang = [...st.teams].sort((a, b) => b.totaal - a.totaal);
+    let gestopt = false;
+    bolLeeg(); bolTextuur(false); draai(1.2);
+    if (bol) bol.pointOfView({ lat: 20, lng: 10, altitude: 2.4 }, 1500);
+    $("winnaar").innerHTML = ""; $("stand").innerHTML = ""; $("spanning").textContent = "";
+    $("einde-voet").classList.remove("klaar");
+
+    function standRij(t, plaats, direct) {
+      const el = document.createElement("div");
+      el.className = "rij";
+      el.innerHTML = `<span class="plaats">${plaats}</span><span class="stip" style="background:${t.kleur};color:${t.kleur}"></span><span class="naam">${S.esc(t.naam)}</span><span class="pt">0</span>`;
+      $("stand").prepend(el);
+      if (direct) el.querySelector(".pt").textContent = S.getal(t.totaal);
+      else telOp(el.querySelector(".pt"), t.totaal, 1000, S.getal);
+    }
+    function toonWinnaar() {
+      const w = rang[0];
+      if (!w) return;
+      $("spanning").textContent = "";
+      $("winnaar").innerHTML = `<div><h1 style="--k:${w.kleur}">${S.esc(w.naam)}</h1><div class="score">${S.getal(w.totaal)} punten</div></div>`;
+      const kleuren = [w.kleur, "#f0c27b", "#ffffff"];
+      const eind = Date.now() + 4500;
+      (function kanon() {
+        confetti({ particleCount: 7, angle: 60, spread: 60, origin: { x: 0, y: 0.75 }, colors: kleuren, startVelocity: 65 });
+        confetti({ particleCount: 7, angle: 120, spread: 60, origin: { x: 1, y: 0.75 }, colors: kleuren, startVelocity: 65 });
+        if (Date.now() < eind) requestAnimationFrame(kanon);
+      })();
+      confetti({ particleCount: 200, spread: 120, startVelocity: 45, origin: { x: 0.5, y: 0.45 }, colors: kleuren });
+      $("einde-voet").classList.add("klaar");
+      onthuld = true; zend();
+    }
+    lopend = {
+      klaar() {
+        gestopt = true;
+        $("stand").innerHTML = "";
+        rang.slice(1).reverse().forEach((t) => standRij(t, rang.indexOf(t) + 1, true));
+        toonWinnaar();
+      },
+    };
+
+    await wacht(1200); if (gestopt) return;
+    for (let i = rang.length - 1; i >= 1; i--) {
+      standRij(rang[i], i + 1);
+      await wacht(1500); if (gestopt) return;
+    }
+    $("spanning").textContent = "En de winnaar is…";
+    $("spanning").classList.add("komt-op");
+    draai(14);
+    await wacht(2600); if (gestopt) return;
+    draai(1.2);
+    lopend = null;
+    toonWinnaar();
+  }
+
+  window.addEventListener("resize", bolMaat);
+  teken();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+/* Verdwaald met Kerst: nachtelijke, filmische stijl voor op de beamer.
+   Fraunces voor de grote momenten, Nunito voor de rest, één warm goud als accent. */
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,500;1,9..144,700&family=Nunito:wght@400;600;700;800;900&display=swap");
+
+:root {
+  --grond: #05070d;
+  --vlak: #0f1522;
+  --glas: rgba(10, 14, 24, 0.72);
+  --tekst: #f4efe6;
+  --zacht: #98a1b3;
+  --goud: #f0c27b;
+  --goud-diep: #c9933f;
+  --lijn: rgba(255, 255, 255, 0.12);
+  --fout: #ff6b6b;
+  --duur-kort: 160ms;
+  --duur-rustig: 320ms;
+  --curve: cubic-bezier(0.2, 0, 0, 1);
+  --veer: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--grond);
+  color: var(--tekst);
+  font-family: Nunito, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { font-family: Fraunces, Georgia, serif; font-weight: 600; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+button { font: inherit; cursor: pointer; }
+.cijfer { font-variant-numeric: tabular-nums; font-weight: 900; }
+.label { font-size: 0.8rem; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: var(--goud); }
+.zacht { color: var(--zacht); }
+.goud { color: var(--goud); }
+
+.knop {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5em;
+  min-height: 50px; padding: 0 2em; border-radius: 999px; border: 0;
+  background: linear-gradient(180deg, #f6d08f, var(--goud-diep)); color: #1a1205; font-weight: 800; font-size: 1rem;
+  box-shadow: 0 8px 30px rgba(240, 194, 123, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: transform var(--duur-kort) var(--curve), opacity var(--duur-kort) var(--curve), box-shadow var(--duur-rustig) var(--curve);
+}
+.knop:not(:disabled):hover { box-shadow: 0 10px 40px rgba(240, 194, 123, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+.knop:not(:disabled):active { transform: scale(0.97); }
+.knop:disabled { background: transparent; color: var(--zacht); box-shadow: inset 0 0 0 1px var(--lijn); cursor: default; }
+.knop.omlijnd { background: rgba(255, 255, 255, 0.04); color: var(--tekst); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); }
+:focus-visible { outline: 2px solid var(--goud); outline-offset: 3px; }
+
+.pil { display: inline-flex; align-items: center; gap: 0.55em; min-height: 40px; padding: 0 1.1em; border-radius: 999px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px var(--lijn); font-weight: 800; }
+.stip { width: 0.7em; height: 0.7em; border-radius: 50%; display: inline-block; flex: none; box-shadow: 0 0 12px currentColor; }
+
+.komt-op { animation: komt-op 520ms var(--curve) both; }
+@keyframes komt-op { from { opacity: 0; translate: 0 14px; } }
+.ploft { animation: ploft 520ms var(--veer) both; }
+@keyframes ploft { from { opacity: 0; scale: 0.4; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .komt-op, .ploft { animation-duration: 1ms; }
+}
+
+.leaflet-container { background: #a9c6d8; font-family: Nunito, system-ui, sans-serif; }
+.leaflet-control-attribution { background: rgba(255, 255, 255, 0.8) !important; }
+.speld { width: 24px; height: 24px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); }
