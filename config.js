@@ -14,5 +14,5 @@ window.SPEL_CONFIG = {
   supabaseAnonKey: "sb_publishable_1tHdzMxvUcHJHkB1vcyieQ_lzXu4Oz7",
 
   // Hoe lang de teams per ronde mogen raden.
-  rondeSeconden: 60,
+  rondeSeconden: 90,
 };
