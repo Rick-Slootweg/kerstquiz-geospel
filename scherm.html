@@ -132,12 +132,25 @@
   .nieuw-spel { position: fixed; bottom: 10px; right: 14px; z-index: 50; border: 0; background: rgba(255, 255, 255, 0.06); color: var(--zacht); font-size: 0.75rem; font-weight: 700; padding: 6px 12px; border-radius: 999px; opacity: 0.6; }
   .nieuw-spel:hover { opacity: 1; color: var(--tekst); }
   body[data-fase=raden] .nieuw-spel, body[data-fase=einde] .nieuw-spel { display: none; }
+  /* Scherpe luchtfoto van Google voor het induiken bij de onthulling */
+  #luchtkaart { position: fixed; top: 0; bottom: 0; left: 0; width: calc(100vw - 34rem); z-index: 1; opacity: 0; pointer-events: none; transition: opacity 1200ms var(--curve); background: var(--grond); }
+  body.luchtfoto #luchtkaart { opacity: 1; }
+  .luchtlabel { text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95); }
+  #flits { position: fixed; inset: 0; z-index: 25; pointer-events: none; background: radial-gradient(circle at 38% 50%, #fff6e0, rgba(240, 194, 123, 0.4) 30%, transparent 65%); opacity: 0; }
+  #flits.aan { animation: flits 900ms var(--curve); }
+  @keyframes flits { 15% { opacity: 1; } 100% { opacity: 0; } }
+  .spanning-titel::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: puntjes 1.2s steps(4) infinite; }
+  @keyframes puntjes { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+  .paneel h2.spanning-titel { color: var(--goud); animation: hartklop 1.2s ease-in-out infinite; }
+  @keyframes hartklop { 50% { scale: 1.04; } }
   canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 30; pointer-events: none; }
 </style>
 </head>
 <body data-fase="lobby">
 <div id="wereld"></div>
 <div id="wereld-vervang"></div>
+<div id="luchtkaart"><div id="luchtkaart-in" style="width:100%;height:100%"></div></div>
+<div id="flits"></div>
 <div class="vignet"></div>
 
 <section class="fase" id="lobby">
@@ -411,6 +424,7 @@
     huidig = st.fase + ":" + st.ronde;
     document.body.dataset.fase = st.fase;
     if (st.fase !== "raden") document.body.classList.remove("intro");
+    if (st.fase !== "uitslag") document.body.classList.remove("luchtfoto");
     ["lobby", "raden", "uitslag", "einde"].forEach((f) => $(f).classList.toggle("aan", st.fase === f));
     maakBol(); bolMaat();
     if (st.fase !== "lobby") stopVluchten();
@@ -576,6 +590,42 @@
   }
   function sterEl() { const el = document.createElement("div"); el.className = "gster"; el.innerHTML = STER; return el; }
 
+  // ---------- Luchtfoto (Google, scherp tot op het gebouw) ----------
+  let lucht = null, luchtLagen = [];
+  function maakLucht() {
+    if (lucht || !cfg.googleMapsKey || !window.google || !google.maps) return lucht;
+    lucht = new google.maps.Map($("luchtkaart-in"), {
+      mapTypeId: "satellite", disableDefaultUI: true, gestureHandling: "none", keyboardShortcuts: false,
+      clickableIcons: false, tilt: 0, center: { lat: 20, lng: 0 }, zoom: 3, backgroundColor: "#05070d",
+    });
+    return lucht;
+  }
+  function luchtLeeg() { luchtLagen.forEach((l) => l.setMap(null)); luchtLagen = []; }
+  function luchtSter(plek) {
+    const svg = STER.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" ');
+    luchtLagen.push(new google.maps.Marker({
+      map: lucht, position: { lat: plek.lat, lng: plek.lng }, zIndex: 999,
+      icon: { url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg), scaledSize: new google.maps.Size(64, 64), anchor: new google.maps.Point(32, 32) },
+    }));
+  }
+  function luchtTeams(teams, r, plek) {
+    teams.forEach((t) => {
+      const g = r[t.id];
+      luchtLagen.push(new google.maps.Polyline({ map: lucht, path: [{ lat: g.lat, lng: g.lng }, { lat: plek.lat, lng: plek.lng }], geodesic: true, strokeColor: t.kleur, strokeOpacity: 0.95, strokeWeight: 4 }));
+      luchtLagen.push(new google.maps.Marker({
+        map: lucht, position: { lat: g.lat, lng: g.lng },
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: t.kleur, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3, labelOrigin: new google.maps.Point(0, -2.6) },
+        label: { text: t.naam, color: "#fff", fontWeight: "900", fontSize: "15px", className: "luchtlabel" },
+      }));
+    });
+  }
+  function luchtPassend(punten) {
+    if (punten.length < 2) { lucht.setZoom(15); return; }
+    const b = new google.maps.LatLngBounds();
+    punten.forEach(([la, ln]) => b.extend({ lat: la, lng: ln }));
+    lucht.fitBounds(b, 110);
+  }
+
   async function onthulling() {
     const plek = PLEKKEN[st.ronde];
     const r = st.gokken[st.ronde] || {};
@@ -586,11 +636,14 @@
 
     $("u-thema").textContent = plek.proef ? "Proefronde · telt niet mee" : S.rondeLabel(PLEKKEN, st.ronde).replace(/ van \d+/, "") + " · " + plek.thema;
     $("u-naam").textContent = "Waar waren we?";
-    $("u-naam").classList.remove("onthuld");
+    $("u-naam").classList.remove("onthuld", "spanning-titel");
     $("u-weetje").textContent = "";
+    $("u-weetje").classList.remove("komt-op");
     $("u-rijen").innerHTML = "";
     $("duw").classList.remove("klaar");
     $("volgende").textContent = st.ronde + 1 >= PLEKKEN.length ? "Naar de eindstand" : plek.proef ? "Start ronde 1" : "Volgende ronde";
+    document.body.classList.remove("luchtfoto");
+    if (cfg.googleMapsKey) await laadGoogle().catch(() => {});   // ook na herladen midden in de uitslag
 
     let gestopt = false;
     const html = [];
@@ -608,16 +661,26 @@
         telOp(el.querySelector(".af"), g.km, 1100, (v) => S.km(v) + " ernaast" + (g.bonus ? " · +" + S.getal(g.bonus) + " snelheid" : ""));
       }
     }
+    function toonNaam() {
+      $("u-naam").classList.remove("spanning-titel");
+      $("u-naam").textContent = plek.naam;
+      $("u-naam").classList.remove("onthuld"); void $("u-naam").offsetWidth;
+      $("u-naam").classList.add("onthuld");
+    }
 
     function eindbeeld() {
       gestopt = true;
       bolLeeg();
-      $("u-naam").textContent = plek.naam;
+      toonNaam();
       $("u-weetje").textContent = plek.weetje;
       $("u-rijen").innerHTML = "";
       zonder.forEach((t) => rij(t));
       metGok.forEach((t) => rij(t, t === beste ? "beste" : ""));
-      if (bol) {
+      if (maakLucht()) {
+        luchtLeeg(); luchtTeams(metGok, r, plek); luchtSter(plek);
+        document.body.classList.add("luchtfoto");
+        luchtPassend([doel, ...pinPunten]);
+      } else if (bol) {
         bol.htmlElementsData([...metGok.map((t) => ({ lat: r[t.id].lat, lng: r[t.id].lng, el: pinEl(t) })), { lat: plek.lat, lng: plek.lng, el: sterEl() }]);
         bol.ringsData([{ lat: plek.lat, lng: plek.lng, max: 7, snel: 2.5, periode: 1100 }]);
         bol.arcsData(bogen(metGok, r, plek));
@@ -631,6 +694,7 @@
 
     if (!bol) { vervangKaart(plek, r, []); }
     bolLeeg(); bolTextuur(true); draai(0);
+    if (maakLucht()) luchtLeeg();
     if (bol) bol.pointOfView(camera(pinPunten.length ? pinPunten : [doel]), 1600);
     await wacht(1500); if (gestopt) return;
 
@@ -638,28 +702,50 @@
     for (const t of metGok) {
       html.push({ lat: r[t.id].lat, lng: r[t.id].lng, el: pinEl(t) });
       if (bol) bol.htmlElementsData(html.slice());
-      await wacht(650); if (gestopt) return;
+      await wacht(800); if (gestopt) return;
     }
     if (!bol) vervangKaart(plek, r, metGok, true);
-    await wacht(700); if (gestopt) return;
 
-    // 2. Onthulling van de echte plek.
+    // 2. Spanning: de bol draait langzaam, het paneel houdt de adem in.
+    $("u-naam").textContent = "En de plek is";
+    $("u-naam").classList.add("spanning-titel");
+    if (bol) { draai(4); bol.pointOfView(Object.assign(camera([doel, ...pinPunten]), { altitude: Math.min(2.8, camera([doel, ...pinPunten]).altitude + 0.6) }), 2400); }
+    await wacht(2600); if (gestopt) return;
+
+    // 3. Boem: lichtflits, ster en ringen, de camera duikt naar de plek.
+    draai(0);
+    $("flits").classList.remove("aan"); void $("flits").offsetWidth; $("flits").classList.add("aan");
     if (bol) {
       bol.htmlElementsData([...html, { lat: plek.lat, lng: plek.lng, el: sterEl() }]);
       bol.ringsData([{ lat: plek.lat, lng: plek.lng, max: 7, snel: 2.5, periode: 1100 }]);
-      bol.pointOfView(camera([doel, ...pinPunten]), 1400);
+      bol.pointOfView({ lat: plek.lat, lng: plek.lng, altitude: 0.12 }, 2000);
     } else vervangKaart(plek, r, metGok);
-    $("u-naam").textContent = plek.naam;
-    $("u-naam").classList.add("onthuld");
-    await wacht(700); if (gestopt) return;
+    await wacht(1700); if (gestopt) return;
+
+    // 4. Over naar de scherpe luchtfoto en verder induiken tot op het gebouw.
+    if (maakLucht()) {
+      lucht.setCenter({ lat: plek.lat, lng: plek.lng });
+      lucht.setZoom(6);
+      luchtSter(plek);
+      document.body.classList.add("luchtfoto");
+      await wacht(900); if (gestopt) return;
+      for (let z = 7; z <= 17; z++) {
+        lucht.setZoom(z);
+        if (z === 14) toonNaam();
+        await wacht(z < 12 ? 380 : 520); if (gestopt) return;
+      }
+    } else toonNaam();
+    await wacht(900); if (gestopt) return;
     $("u-weetje").textContent = plek.weetje;
     $("u-weetje").classList.add("komt-op");
+    await wacht(1600); if (gestopt) return;
 
-    // 3. Kometen van elke gok naar de ster.
-    if (bol) bol.arcsData(bogen(metGok, r, plek));
-    await wacht(900); if (gestopt) return;
+    // 5. Uitzoomen naar alle spelden, met een lijn van elk team naar de plek.
+    if (lucht) { luchtTeams(metGok, r, plek); luchtPassend([doel, ...pinPunten]); }
+    else if (bol) { bol.arcsData(bogen(metGok, r, plek)); bol.pointOfView(camera([doel, ...pinPunten]), 1400); }
+    await wacht(1200); if (gestopt) return;
 
-    // 4. De scores, slechtste eerst, de beste komt bovenaan.
+    // 6. De scores, slechtste eerst, de beste komt bovenaan.
     zonder.forEach((t) => rij(t));
     for (const t of metGok) {
       rij(t, t === beste ? "beste" : "");
@@ -668,7 +754,6 @@
       }
       await wacht(t === metGok[metGok.length - 2] ? 1300 : 900); if (gestopt) return;
     }
-    if (bol) bol.pointOfView({ lat: plek.lat, lng: plek.lng, altitude: Math.max(0.3, camera([doel, ...pinPunten]).altitude * 0.75) }, 2600);
     lopend = null;
     $("duw").classList.add("klaar");
     onthuld = true; zend();
