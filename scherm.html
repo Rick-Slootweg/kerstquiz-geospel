@@ -147,7 +147,7 @@
       <div>
         <div class="zacht" style="font-size:1.15rem;line-height:1.4">Scan met één telefoon<br>per team, of vul in:</div>
         <div class="code" id="code">····</div>
-        <div class="zacht" style="font-size:0.95rem"><span id="aantal-rondes">6 rondes</span> · <span id="seconden">45</span> seconden per ronde</div>
+        <div class="zacht" style="font-size:0.95rem"><span id="aantal-rondes">6 rondes</span> · <span id="seconden">45</span> seconden per ronde<br>Snel én goed raden levert extra punten op</div>
       </div>
     </div>
     <div class="teams" id="lobby-teams"></div>
@@ -241,7 +241,10 @@
       const plek = PLEKKEN[st.ronde];
       const gok = { lat: +m.lat, lng: S.lengteNormaal(+m.lng) };
       const afstand = S.afstandKm(gok, plek);
-      r[m.id] = { ...gok, km: afstand, punten: S.punten(afstand) };
+      const afstandPunten = S.punten(afstand);
+      const restDeel = Math.max(0, Math.min(1, (st.eindigtOp - Date.now()) / (cfg.rondeSeconden * 1000)));
+      const bonus = Math.round(afstandPunten * 0.2 * restDeel);
+      r[m.id] = { ...gok, km: afstand, afstandPunten, bonus, punten: afstandPunten + bonus };
       bewaar(); tekenChips(); zend();
       if (Object.keys(r).length >= st.teams.length) eindeRonde("Iedereen heeft geraden!");
     }
@@ -257,8 +260,8 @@
       resterend: st.fase === "raden" ? Math.max(0, st.eindigtOp - Date.now()) : 0,
       teams: st.teams.map((t) => ({ id: t.id, naam: t.naam, kleur: t.kleur, totaal: t.totaal })),
       ingeleverd: Object.keys(r),
-      // Pas na de intro, zodat niemand vooruit kan kijken.
-      beeld: st.fase === "raden" && Date.now() >= st.introTot && huidigBeeld && huidigBeeld.ronde === st.ronde ? huidigBeeld : null,
+      // Al tijdens het aftellen, zodat de telefoons het beeld achter het aftelscherm kunnen laden.
+      beeld: st.fase === "raden" && huidigBeeld && huidigBeeld.ronde === st.ronde ? huidigBeeld : null,
       onthuld,
     };
     if ((st.fase === "uitslag" || st.fase === "einde") && onthuld) {
@@ -591,7 +594,7 @@
       $("u-rijen").prepend(el);
       if (g) {
         telOp(el.querySelector(".pt"), g.punten, 1100, (v) => "+" + S.getal(v));
-        telOp(el.querySelector(".af"), g.km, 1100, (v) => S.km(v) + " ernaast");
+        telOp(el.querySelector(".af"), g.km, 1100, (v) => S.km(v) + " ernaast" + (g.bonus ? " · +" + S.getal(g.bonus) + " snelheid" : ""));
       }
     }
 

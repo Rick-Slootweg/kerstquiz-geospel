@@ -44,7 +44,8 @@
   #kaart .leaflet-control-zoom { border: 0; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); border-radius: 16px; overflow: hidden; margin: 0 12px 14px 0; }
   #kaart .leaflet-control-zoom a { width: 52px; height: 52px; line-height: 50px; font-size: 28px; font-weight: 700; color: var(--grond); background: #fff; }
   #kaart .leaflet-control-zoom a:first-child { border-bottom: 1px solid #e3e3e3; }
-  #straat { background: #0b1220; }
+  #straat { background: #0b1220; position: relative; }
+  #straat:empty::before { content: "Beeld laden…"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--zacht); font-weight: 800; }
   .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 14px; background: var(--grond); box-shadow: 0 1px 0 var(--lijn); z-index: 2; }
   .tabs[hidden] { display: none; }
   .tabs button { min-height: 44px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: var(--zacht); font-weight: 800; font-size: 1rem; transition: background-color var(--duur-kort) var(--curve), color var(--duur-kort) var(--curve); }
@@ -225,7 +226,6 @@
     if (straatRonde === beeld.ronde) return;
     straatRonde = beeld.ronde;
     $("tabs").hidden = false;
-    kies("kijk");
     await laadGoogle();
     if (!straat) {
       straat = new google.maps.StreetViewPanorama($("straat"), {
@@ -281,7 +281,9 @@
           tekenKnop();
         });
       }
-      $("tabs").hidden = true; kies("kaart");
+      const metBeeld = !!cfg.googleMapsKey;
+      $("tabs").hidden = !metBeeld;
+      kies(metBeeld ? "kijk" : "kaart");
       setTimeout(() => kaart.invalidateSize(), 30);
       if (!mijnGok || mijnGok.ronde !== staat.ronde) {
         mijnGok = null;
@@ -394,7 +396,7 @@
       $("u-plek").textContent = staat.plek.naam;
       if (g) {
         telOp($("u-punten"), g.punten, 1200, (v) => "+" + S.getal(v));
-        $("u-af").textContent = S.km(g.km) + " ernaast";
+        $("u-af").textContent = S.km(g.km) + " ernaast" + (g.bonus ? ", waarvan " + S.getal(g.bonus) + " punten snelheidsbonus" : "");
         const beste = Object.values(staat.uitslag).every((x) => x.punten <= g.punten);
         if (g.km < 50) $("u-jubel").textContent = "Bijna precies! Wauw.";
         else if (beste) $("u-jubel").textContent = "Jullie zaten het dichtstbij!";
@@ -416,6 +418,8 @@
   }, 3000);
 
   teken();
+  // Alvast laden, zodat het rondkijken bij de eerste ronde direct klaarstaat.
+  if (cfg.googleMapsKey) laadGoogle().catch(() => {});
 })();
 </script>
 </body>
