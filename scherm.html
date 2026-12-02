@@ -129,6 +129,9 @@
   .einde-voet.klaar { opacity: 1; }
 
   .modus { position: fixed; bottom: 10px; left: 14px; z-index: 50; font-size: 0.75rem; color: var(--zacht); }
+  .nieuw-spel { position: fixed; bottom: 10px; right: 14px; z-index: 50; border: 0; background: rgba(255, 255, 255, 0.06); color: var(--zacht); font-size: 0.75rem; font-weight: 700; padding: 6px 12px; border-radius: 999px; opacity: 0.6; }
+  .nieuw-spel:hover { opacity: 1; color: var(--tekst); }
+  body[data-fase=raden] .nieuw-spel, body[data-fase=einde] .nieuw-spel { display: none; }
   canvas.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 30; pointer-events: none; }
 </style>
 </head>
@@ -190,6 +193,7 @@
 </section>
 
 <div class="modus" id="modus"></div>
+<button class="nieuw-spel" id="nieuw-spel" title="Begint een nieuw spel met een nieuwe code">Nieuw spel</button>
 
 <script src="config.js"></script>
 <script src="plekken.js"></script>
@@ -212,6 +216,11 @@
   const confetti = window.confetti ? window.confetti.create(Object.assign(document.body.appendChild(document.createElement("canvas")), { className: "confetti" }), { resize: true }) : () => {};
 
   // ---------- Toestand ----------
+  // scherm.html?nieuw begint altijd een vers spel (met een nieuwe code).
+  if (new URLSearchParams(location.search).has("nieuw")) {
+    localStorage.removeItem(OPSLAG);
+    history.replaceState(null, "", location.pathname);
+  }
   let st = laad();
   if (!st) { st = nieuw(); bewaar(); }  // meteen bewaren, anders krijgt een herlaadactie een nieuwe code
   function nieuw() { return { kamer: S.willekeurigeCode(), fase: "lobby", ronde: 0, eindigtOp: 0, introTot: 0, teams: [], gokken: {} }; }
@@ -313,7 +322,9 @@
   $("start").onclick = volgende;
   $("volgende").onclick = volgende;
   $("stop").onclick = () => eindeRonde("Tijd!");
-  $("opnieuw").onclick = () => { if (confirm("Nieuw spel beginnen? De scores worden gewist.")) { localStorage.removeItem(OPSLAG); location.reload(); } };
+  const nieuwSpel = () => { if (confirm("Nieuw spel beginnen? De teams en scores worden gewist en er komt een nieuwe code.")) { localStorage.removeItem(OPSLAG); location.reload(); } };
+  $("opnieuw").onclick = nieuwSpel;
+  $("nieuw-spel").onclick = nieuwSpel;
   document.addEventListener("keydown", (e) => {
     if (e.code === "Space" && e.target.tagName !== "BUTTON") { e.preventDefault(); volgende(); }
   });
