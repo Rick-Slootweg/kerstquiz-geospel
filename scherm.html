@@ -572,6 +572,7 @@
           panorama.setVisible(true);
           huidigBeeld = { ronde: st.ronde, id: data.location.pano, richting, hoogte: plek.kijkhoogte ?? 5 };
           zend();
+          warmLucht(plek);
         } else {
           $("pano").hidden = true; $("pano-leeg").hidden = false;
           $("leeg-hint").textContent = "Voor deze ronde laadt geen Street View-beeld. Stop de ronde en ga door naar de volgende.";
@@ -628,6 +629,25 @@
       isFractionalZoomEnabled: true,
     });
     return lucht;
+  }
+  // Satellietfoto's van de plek alvast ophalen terwijl de teams raden (de luchtkaart is dan onzichtbaar).
+  // Bij de onthulling zoomt de camera in ruim 5 seconden van zoom 6 naar 17; zonder voorladen moet Google
+  // elk niveau dan pas ophalen en wordt het inzoomen wazig en schokkerig. Elke stap wacht tot de foto's
+  // binnen zijn (tilesloaded) of hooguit 2,5 seconde. De browser bewaart ze, dus de duik loopt daarna soepel.
+  let warmVoor = null;
+  async function warmLucht(plek) {
+    const sleutel = plek.lat + "," + plek.lng;
+    if (warmVoor === sleutel || !maakLucht()) return;
+    warmVoor = sleutel;
+    for (let z = 6; z <= 17; z++) {
+      if (warmVoor !== sleutel || document.body.classList.contains("luchtfoto")) return;
+      lucht.setCenter({ lat: plek.lat, lng: plek.lng });
+      lucht.setZoom(z);
+      await new Promise((klaar) => {
+        const tijd = setTimeout(klaar, 2500);
+        google.maps.event.addListenerOnce(lucht, "tilesloaded", () => { clearTimeout(tijd); klaar(); });
+      });
+    }
   }
   // De bol niet laten doortekenen onder de luchtfoto: scheelt de helft van het rekenwerk.
   function bolAan(aan) { if (!bol) return; if (aan) bol.resumeAnimation(); else bol.pauseAnimation(); }
@@ -734,6 +754,7 @@
     }
 
     lopend = { klaar: eindbeeld };
+    if (window.google && google.maps) warmLucht(plek);   // voor als het raden is overgeslagen (bijv. na herladen)
 
     if (!bol) { vervangKaart(plek, r, []); }
     bolLeeg(); bolTextuur(true); draai(0);
