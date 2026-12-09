@@ -136,6 +136,8 @@
   .nieuw-spel { position: fixed; bottom: 10px; right: 14px; z-index: 50; border: 0; background: rgba(255, 255, 255, 0.06); color: var(--zacht); font-size: 0.75rem; font-weight: 700; padding: 6px 12px; border-radius: 999px; opacity: 0.6; }
   .nieuw-spel:hover { opacity: 1; color: var(--tekst); }
   .ingebed .nieuw-spel, .ingebed #opnieuw { display: none !important; }
+  /* In De Kerstquiz zijn de teams er al: geen QR-code en geen code. */
+  .ingebed #qr, .ingebed .meedoen .scan, .ingebed .meedoen #code { display: none !important; }
   body[data-fase=raden] .nieuw-spel, body[data-fase=einde] .nieuw-spel { display: none; }
   /* Scherpe luchtfoto van Google voor het induiken bij de onthulling */
   #luchtkaart { position: fixed; top: 0; bottom: 0; left: 0; width: calc(100vw - 34rem); z-index: 1; opacity: 0; pointer-events: none; transition: opacity 1200ms var(--curve); background: var(--grond); }
@@ -167,7 +169,7 @@
     <div class="meedoen">
       <div class="qr" id="qr"></div>
       <div>
-        <div class="zacht" style="font-size:1.15rem;line-height:1.4">Scan met één telefoon<br>per team, of vul in:</div>
+        <div class="zacht scan" style="font-size:1.15rem;line-height:1.4">Scan met één telefoon<br>per team, of vul in:</div>
         <div class="code" id="code">····</div>
         <div class="zacht" style="font-size:1.15rem;line-height:1.45"><span id="aantal-rondes">6 rondes</span> · <span id="seconden">45</span> seconden per ronde<br>Tot 5.000 punten per ronde, plus tot 20% bonus<br>als je snel én goed inlevert</div>
       </div>
