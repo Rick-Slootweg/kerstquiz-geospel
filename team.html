@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#05070d">
 <title>Verdwaald met Kerst</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="stijl.css">
 <style>
   body { font-size: 17px; overscroll-behavior: none; background: radial-gradient(ellipse at 50% 0%, #17233a, var(--grond) 65%); }
@@ -41,9 +41,10 @@
   .klokje.krap .rest { stroke: var(--fout); }
   .klokje.krap b { color: var(--fout); }
   #kaart, #straat { flex: 1; }
-  #kaart .leaflet-control-zoom { border: 0; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); border-radius: 16px; overflow: hidden; margin: 0 12px 14px 0; }
-  #kaart .leaflet-control-zoom a { width: 52px; height: 52px; line-height: 50px; font-size: 28px; font-weight: 700; color: var(--grond); background: #fff; }
-  #kaart .leaflet-control-zoom a:first-child { border-bottom: 1px solid #e3e3e3; }
+  #kaart { background: #aad3df; }
+  #kaart .maplibregl-ctrl-group { border: 0; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); border-radius: 16px; overflow: hidden; margin: 0 12px 14px 0; }
+  #kaart .maplibregl-ctrl-group button { width: 52px; height: 52px; }
+  #kaart .maplibregl-ctrl-group button .maplibregl-ctrl-icon { background-size: 34px 34px; }
   #straat { background: #0b1220; position: relative; }
   #straat:empty::before { content: "Beeld laden…"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--zacht); font-weight: 800; }
   .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 14px; background: var(--grond); box-shadow: 0 1px 0 var(--lijn); z-index: 2; }
@@ -141,7 +142,7 @@
 
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="lib/confetti.min.js"></script>
 <script src="ingebed.js"></script>
 <script src="spel.js"></script>
@@ -292,7 +293,7 @@
     $("kaart").hidden = w !== "kaart";
     $("kijktip").hidden = w !== "kijk";
     $("terug").hidden = w !== "kijk" || !straat;
-    if (w === "kaart" && kaart) setTimeout(() => kaart.invalidateSize(), 30);
+    if (w === "kaart" && kaart) setTimeout(() => kaart.resize(), 30);
     if (w === "kijk" && straat) google.maps.event.trigger(straat, "resize");
     if (staat && staat.fase === "raden") tekenKnop();
   }
@@ -308,15 +309,28 @@
       toon("s-raden");
       { const mt = mijnTeam(); $("r-label").innerHTML = `<span class="stip" style="background:${mt.kleur};color:${mt.kleur}"></span>` + staat.label.replace(/(\d+)/g, "<span>$1</span>") + `<small>${S.esc(ik.naam)}</small>`; }
       if (!kaart) {
-        kaart = L.map("kaart", { worldCopyJump: true, zoomControl: false, attributionControl: true, minZoom: 1, maxZoom: 19 }).setView([25, 10], 1);
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap", maxZoom: 19 }).addTo(kaart);
+        // MapLibre: de kaart wordt door de iPad zelf getekend, dus inzoomen met twee vingers loopt vloeiend
+        // (Leaflet met losse plaatjes haperde). Kaartstijl van OpenFreeMap, gratis en zonder sleutel.
+        kaart = new maplibregl.Map({ container: "kaart", style: "https://tiles.openfreemap.org/styles/liberty",
+          center: [10, 25], zoom: 0.6, minZoom: 0, maxZoom: 18, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+          attributionControl: { compact: true } });
+        kaart.touchZoomRotate.disableRotation();
+        // Plaatsnamen in het Nederlands waar die bestaan (anders de gewone naam).
+        kaart.on("style.load", () => {
+          for (const l of kaart.getStyle().layers) {
+            if (l.type === "symbol" && l.layout && l.layout["text-field"]) {
+              try { kaart.setLayoutProperty(l.id, "text-field", ["coalesce", ["get", "name:nl"], ["get", "name:latin"], ["get", "name"]]); } catch {}
+            }
+          }
+        });
         // Grote plus- en minknoppen, voor wie niet gewend is om met twee vingers te zoomen.
-        L.control.zoom({ position: "bottomright", zoomInTitle: "Inzoomen", zoomOutTitle: "Uitzoomen" }).addTo(kaart);
+        kaart.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
         kaart.on("click", (e) => {
           if (!staat || verstuurd[staat.ronde] || staat.fase !== "raden" || Date.now() < introTot) return;
-          mijnGok = { ronde: staat.ronde, lat: e.latlng.lat, lng: e.latlng.lng };
-          if (!speld) speld = L.marker(e.latlng, { icon: speldIcoon() }).addTo(kaart);
-          else speld.setLatLng(e.latlng);
+          const p = e.lngLat.wrap();
+          mijnGok = { ronde: staat.ronde, lat: p.lat, lng: p.lng };
+          if (!speld) speld = new maplibregl.Marker({ element: speldIcoon(), offset: [0, -17] }).setLngLat(e.lngLat).addTo(kaart);
+          else speld.setLngLat(e.lngLat);
           tril(12);
           $("tip").hidden = true;
           tekenKnop();
@@ -325,21 +339,24 @@
       const metBeeld = !!cfg.googleMapsKey;
       $("tabs").hidden = !metBeeld;
       kies(metBeeld ? "kijk" : "kaart");
-      setTimeout(() => kaart.invalidateSize(), 30);
+      setTimeout(() => kaart.resize(), 30);
       if (!mijnGok || mijnGok.ronde !== staat.ronde) {
         mijnGok = null;
         if (speld) { speld.remove(); speld = null; }
-        kaart.setView([25, 10], 1);
+        kaart.jumpTo({ center: [10, 25], zoom: 0.6 });
         $("tip").hidden = false;
       }
-      if (speld) speld.setIcon(speldIcoon());
+      if (speld) { const t = mijnTeam(); speld.getElement().querySelector(".speld").style.background = t ? t.kleur : "#f0c27b"; }
     }
     if (staat.beeld) toonStraat(staat.beeld);
     tekenKnop();
   }
   function speldIcoon() {
     const t = mijnTeam();
-    return L.divIcon({ className: "", html: `<div class="speld" style="background:${t ? t.kleur : "#f0c27b"}"></div>`, iconSize: [24, 24], iconAnchor: [12, 28] });
+    const el = document.createElement("div");
+    el.style.cssText = "width:24px;height:24px";
+    el.innerHTML = `<div class="speld" style="background:${t ? t.kleur : "#f0c27b"}"></div>`;
+    return el;
   }
   function tekenKnop() {
     const k = $("raad");
