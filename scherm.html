@@ -135,6 +135,7 @@
   .modus { position: fixed; bottom: 10px; left: 14px; z-index: 50; font-size: 0.75rem; color: var(--zacht); }
   .nieuw-spel { position: fixed; bottom: 10px; right: 14px; z-index: 50; border: 0; background: rgba(255, 255, 255, 0.06); color: var(--zacht); font-size: 0.75rem; font-weight: 700; padding: 6px 12px; border-radius: 999px; opacity: 0.6; }
   .nieuw-spel:hover { opacity: 1; color: var(--tekst); }
+  .ingebed .nieuw-spel, .ingebed #opnieuw { display: none !important; }
   body[data-fase=raden] .nieuw-spel, body[data-fase=einde] .nieuw-spel { display: none; }
   /* Scherpe luchtfoto van Google voor het induiken bij de onthulling */
   #luchtkaart { position: fixed; top: 0; bottom: 0; left: 0; width: calc(100vw - 34rem); z-index: 1; opacity: 0; pointer-events: none; transition: opacity 1200ms var(--curve); background: var(--grond); }
@@ -220,13 +221,14 @@
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script src="lib/globe.gl.min.js"></script>
 <script src="lib/confetti.min.js"></script>
+<script src="ingebed.js"></script>
 <script src="spel.js"></script>
 <script>
 (function () {
   const S = window.Spel;
   const cfg = window.SPEL_CONFIG;
   const PLEKKEN = window.SPEL_PLEKKEN;
-  const OPSLAG = "geospel-scherm";
+  const OPSLAG = "geospel-scherm" + (window.KQ && KQ.actief ? "-kq" : ""); // in De Kerstquiz een eigen bewaarplek
   const INTRO_MS = 4400;
   const $ = (id) => document.getElementById(id);
   const wacht = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -240,8 +242,14 @@
     history.replaceState(null, "", location.pathname);
   }
   let st = laad();
-  if (!st) { st = nieuw(); bewaar(); }  // meteen bewaren, anders krijgt een herlaadactie een nieuwe code
-  function nieuw() { return { kamer: S.willekeurigeCode(), fase: "lobby", ronde: 0, eindigtOp: 0, introTot: 0, teams: [], gokken: {} }; }
+  if (window.KQ && KQ.actief && st && st.kamer !== KQ.kamer) st = null; // nieuwe Kerstquiz: vers beginnen
+  if (!st) {
+    st = nieuw();
+    // In De Kerstquiz staan de teams al klaar, met dezelfde kleuren.
+    if (window.KQ && KQ.actief) st.teams = KQ.teams.slice(0, S.TEAMKLEUREN.length).map((t, i) => ({ id: t.id, naam: String(t.naam).slice(0, 24), kleur: t.kleur || S.TEAMKLEUREN[i], totaal: 0 }));
+    bewaar();
+  }  // meteen bewaren, anders krijgt een herlaadactie een nieuwe code
+  function nieuw() { return { kamer: window.KQ && KQ.actief ? KQ.kamer : S.willekeurigeCode(), fase: "lobby", ronde: 0, eindigtOp: 0, introTot: 0, teams: [], gokken: {} }; }
   function laad() { try { return JSON.parse(localStorage.getItem(OPSLAG)); } catch { return null; } }
   function bewaar() { localStorage.setItem(OPSLAG, JSON.stringify(st)); }
   let onthuld = false;   // klaar met de onthulling op het grote scherm (dan pas mogen telefoons de uitslag zien)
@@ -357,7 +365,7 @@
   $("opnieuw").onclick = nieuwSpel;
   $("nieuw-spel").onclick = nieuwSpel;
   document.addEventListener("keydown", (e) => {
-    if (e.code === "Space" && e.target.tagName !== "BUTTON") { e.preventDefault(); volgende(); }
+    if (e.code === "Space" && e.target.tagName !== "BUTTON") { e.preventDefault(); if (st.fase === "einde" && window.KQ && KQ.actief) KQ.verder(); else volgende(); }
   });
 
   // Klok
@@ -841,6 +849,7 @@
 
   // ---------- Finale ----------
   async function finale() {
+    if (window.KQ) KQ.uitslag(Object.fromEntries(st.teams.map((t) => [t.id, t.totaal])));
     const rang = [...st.teams].sort((a, b) => b.totaal - a.totaal);
     let gestopt = false;
     bolLeeg(); bolTextuur(false); draai(1.2);
