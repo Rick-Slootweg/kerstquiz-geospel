@@ -808,8 +808,21 @@
     // 4. Over naar de scherpe luchtfoto en verder induiken tot op het gebouw.
     if (maakLucht()) {
       const z0 = luchtStartZoom(plek);
-      lucht.setCenter({ lat: plek.lat, lng: plek.lng });
-      lucht.setZoom(z0);
+      // De bol tekent de plek niet altijd precies in het midden van de luchtkaart. Begin de luchtfoto met
+      // de plek op dezelfde plek op het scherm en schuif hem tijdens het inzoomen naar het midden.
+      let off = { x: 0, y: 0 };
+      try {
+        const p = bol && bol.getScreenCoords(plek.lat, plek.lng, 0);
+        const rb = $("wereld").getBoundingClientRect(), rl = $("luchtkaart").getBoundingClientRect();
+        if (p && isFinite(p.x) && isFinite(p.y)) off = { x: rb.left + p.x - (rl.left + rl.width / 2), y: rb.top + p.y - (rl.top + rl.height / 2) };
+        if (Math.abs(off.x) > rl.width || Math.abs(off.y) > rl.height) off = { x: 0, y: 0 };
+      } catch {}
+      // Midden van de kaart zo kiezen dat de plek "off" pixels van het midden staat, bij zoom z.
+      const midden = (z, f) => {
+        const px = 256 * Math.pow(2, z) / 360;   // pixels per lengtegraad
+        return { lat: plek.lat + (off.y * f) / (px / Math.cos((plek.lat * Math.PI) / 180)), lng: plek.lng - (off.x * f) / px };
+      };
+      lucht.moveCamera({ center: midden(z0, 1), zoom: z0 });
       luchtSter(plek);
       toonLucht();
       await wacht(900); if (gestopt) return;
@@ -821,7 +834,8 @@
           if (gestopt) return klaar();
           const p = Math.min(1, (nu - t0) / duur);
           const e = 1 - Math.pow(1 - p, 3);
-          lucht.moveCamera({ center: { lat: plek.lat, lng: plek.lng }, zoom: z0 + (17 - z0) * e });
+          const z = z0 + (17 - z0) * e;
+          lucht.moveCamera({ center: midden(z, 1 - e), zoom: z });
           if (!naamGetoond && p > 0.72) { naamGetoond = true; toonNaam(); }
           if (p < 1) requestAnimationFrame(stap); else klaar();
         })(t0);
