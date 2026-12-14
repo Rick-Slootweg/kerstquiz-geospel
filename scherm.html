@@ -406,6 +406,12 @@
       const c2 = g.controls();
       c2.autoRotate = true; c2.autoRotateSpeed = 0.5; c2.enableZoom = false;
       g.pointOfView({ lat: 25, lng: 10, altitude: 1.75 });
+      // Wereldkaart scherper tekenen waar de bol wegbuigt (anisotrope filtering). De kaart wisselt tussen
+      // dag en nacht, dus af en toe nakijken of de huidige kaart het al heeft.
+      if (g.renderer && g.globeMaterial) {
+        const max = g.renderer().capabilities.getMaxAnisotropy ? g.renderer().capabilities.getMaxAnisotropy() : 1;
+        setInterval(() => { const m = g.globeMaterial(); if (m && m.map && m.map.anisotropy !== max) { m.map.anisotropy = max; m.map.needsUpdate = true; } }, 1000);
+      }
       bol = g;
     } catch (e) {
       console.warn("Wereldbol niet beschikbaar, terugval op platte kaart", e);
@@ -630,6 +636,19 @@
     });
     return lucht;
   }
+  // Hoe diep de bol induikt voordat de luchtfoto het overneemt. Dieper dan dit wordt de wereldkaart van de bol
+  // (4096 pixels breed voor de hele aarde) wazig. Op deze hoogte is hij nog scherp genoeg.
+  const ALT_OVER = 0.55;
+  // De zoom waarop de luchtfoto precies dezelfde maat heeft als de bol op hoogte ALT_OVER, zodat de overgang
+  // niet verspringt: zichtbare hoogte op de bol = 2 x afstand x tan(halve kijkhoek), op de kaart = pixels x
+  // meters per pixel (156543 x cos(breedtegraad) / 2^zoom).
+  function luchtStartZoom(plek) {
+    const fov = (bol && bol.camera && bol.camera().fov) || 50;
+    const zichtbaarM = 2 * 6371000 * ALT_OVER * Math.tan((fov * Math.PI) / 360);
+    const hoog = ($("luchtkaart") && $("luchtkaart").clientHeight) || innerHeight;
+    const z = Math.log2((hoog * 156543.03 * Math.cos((plek.lat * Math.PI) / 180)) / zichtbaarM);
+    return Math.max(2, Math.min(9, z));
+  }
   // Satellietfoto's van de plek alvast ophalen terwijl de teams raden (de luchtkaart is dan onzichtbaar).
   // Bij de onthulling zoomt de camera in ruim 5 seconden van zoom 6 naar 17; zonder voorladen moet Google
   // elk niveau dan pas ophalen en wordt het inzoomen wazig en schokkerig. Elke stap wacht tot de foto's
@@ -639,7 +658,7 @@
     const sleutel = plek.lat + "," + plek.lng;
     if (warmVoor === sleutel || !maakLucht()) return;
     warmVoor = sleutel;
-    for (let z = 6; z <= 17; z++) {
+    for (let z = Math.floor(luchtStartZoom(plek)); z <= 17; z++) {
       if (warmVoor !== sleutel || document.body.classList.contains("luchtfoto")) return;
       lucht.setCenter({ lat: plek.lat, lng: plek.lng });
       lucht.setZoom(z);
@@ -782,26 +801,27 @@
     if (bol) {
       bol.htmlElementsData([...html, { lat: plek.lat, lng: plek.lng, el: sterEl() }]);
       bol.ringsData([{ lat: plek.lat, lng: plek.lng, max: 7, snel: 2.5, periode: 1100 }]);
-      bol.pointOfView({ lat: plek.lat, lng: plek.lng, altitude: 0.12 }, 2000);
+      bol.pointOfView({ lat: plek.lat, lng: plek.lng, altitude: ALT_OVER }, 1800);
     } else vervangKaart(plek, r, metGok);
-    await wacht(1700); if (gestopt) return;
+    await wacht(1900); if (gestopt) return;
 
     // 4. Over naar de scherpe luchtfoto en verder induiken tot op het gebouw.
     if (maakLucht()) {
+      const z0 = luchtStartZoom(plek);
       lucht.setCenter({ lat: plek.lat, lng: plek.lng });
-      lucht.setZoom(6);
+      lucht.setZoom(z0);
       luchtSter(plek);
       toonLucht();
       await wacht(900); if (gestopt) return;
-      // Eén vloeiende beweging van zoom 6 naar 17, eerst snel en op het eind langzaam.
+      // Eén vloeiende beweging van de startzoom naar 17, eerst snel en op het eind langzaam.
       await new Promise((klaar) => {
-        const duur = 5200, t0 = performance.now();
+        const duur = Math.round(5200 * (17 - z0) / 11), t0 = performance.now();
         let naamGetoond = false;
         (function stap(nu) {
           if (gestopt) return klaar();
           const p = Math.min(1, (nu - t0) / duur);
           const e = 1 - Math.pow(1 - p, 3);
-          lucht.moveCamera({ center: { lat: plek.lat, lng: plek.lng }, zoom: 6 + 11 * e });
+          lucht.moveCamera({ center: { lat: plek.lat, lng: plek.lng }, zoom: z0 + (17 - z0) * e });
           if (!naamGetoond && p > 0.72) { naamGetoond = true; toonNaam(); }
           if (p < 1) requestAnimationFrame(stap); else klaar();
         })(t0);
