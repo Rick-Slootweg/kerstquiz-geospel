@@ -39,7 +39,9 @@
   #lobby { padding: 6vh 5vw; }
   .lobby-links { position: absolute; left: 5vw; top: 50%; translate: 0 -50%; width: 44vw; }
   .lobby-links h1 { font-size: 7rem; line-height: 0.86; letter-spacing: -0.045em; font-weight: 800; margin: 0.25em 0 0.35em; }
-  .lobby-links h1 em { font-style: italic; font-weight: 500; background: linear-gradient(100deg, #fff1d6, var(--goud) 40%, var(--goud-diep) 60%, #fff1d6); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glans 5s ease-in-out infinite; }
+  .lobby-links h1 em { font-style: italic; font-weight: 500; background: linear-gradient(100deg, #fff1d6, var(--goud) 40%, var(--goud-diep) 60%, #fff1d6); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glans 5s ease-in-out infinite;
+    /* Schuine letters steken rechts uit hun vak; zonder wat extra ruimte knipt background-clip de t af. */
+    padding-right: 0.14em; margin-right: -0.14em; }
   @keyframes glans { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
   .inleiding { font-size: 1.5rem; line-height: 1.45; color: var(--zacht); margin: 0 0 2.2rem; max-width: 26ch; }
   .meedoen { display: flex; gap: 1.6rem; align-items: center; padding: 1.2rem; border-radius: 22px; background: var(--glas); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px var(--lijn); width: max-content; }
