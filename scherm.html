@@ -532,6 +532,9 @@
     document.body.classList.remove("intro");
     draai(0.5);
     ["pano", "pano-leeg"].forEach((id) => $(id).classList.add("open"));
+    // Tijdens het raden is de bol onzichtbaar (Street View staat erover). Niet laten doortekenen: dan heeft
+    // Street View de grafische kaart voor zich alleen. Bij de onthulling gaat hij weer aan.
+    setTimeout(() => { if (st.fase === "raden" && !document.body.classList.contains("intro")) bolAan(false); }, 800);
     zend();
   }
 
