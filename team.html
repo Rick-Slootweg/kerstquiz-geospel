@@ -313,10 +313,16 @@
         // (Leaflet met losse plaatjes haperde). Kaartstijl van OpenFreeMap, gratis en zonder sleutel.
         kaart = new maplibregl.Map({ container: "kaart", style: "https://tiles.openfreemap.org/styles/liberty",
           center: [10, 25], zoom: 0.6, minZoom: 0, maxZoom: 18, dragRotate: false, pitchWithRotate: false, touchPitch: false,
-          attributionControl: { compact: true } });
+          attributionControl: { compact: true },
+          // Lichter voor oudere iPads (18 dec 2026, ze liepen soms even vast): hooguit 1,5x zo scherp als het scherm
+          // (retina tekent anders 4x zoveel pixels), minder kaartstukjes in het geheugen, geen vervagende namen.
+          pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5), maxTileCacheSize: 80, fadeDuration: 0,
+          refreshExpiredTiles: false });
         kaart.touchZoomRotate.disableRotation();
         // Plaatsnamen in het Nederlands waar die bestaan (anders de gewone naam).
         kaart.on("style.load", () => {
+          // 3D-gebouwen zijn het zwaarste deel van de kaart en helpen niet bij het prikken: weg ermee.
+          for (const l of kaart.getStyle().layers) if (l.type === "fill-extrusion") { try { kaart.removeLayer(l.id); } catch {} }
           for (const l of kaart.getStyle().layers) {
             if (l.type === "symbol" && l.layout && l.layout["text-field"]) {
               try { kaart.setLayoutProperty(l.id, "text-field", ["coalesce", ["get", "name:nl"], ["get", "name:latin"], ["get", "name"]]); } catch {}
