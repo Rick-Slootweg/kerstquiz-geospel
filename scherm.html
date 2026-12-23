@@ -573,10 +573,10 @@ Eigen.start(function () {
         enableCloseButton: false, linksControl: true, clickToGo: true, zoomControl: true,
       });
     }
-    new g.StreetViewService().getPanorama(
-      plek.beeldId ? { pano: plek.beeldId } :
-      { location: plek.zoekBij ? { lat: plek.zoekBij[0], lng: plek.zoekBij[1] } : { lat: plek.lat, lng: plek.lng }, radius: plek.zoekBij ? 30 : 300, preference: g.StreetViewPreference.NEAREST, sources: [g.StreetViewSource.GOOGLE] },
-      (data, status) => {
+    const buurt =
+      { location: plek.zoekBij ? { lat: plek.zoekBij[0], lng: plek.zoekBij[1] } : { lat: plek.lat, lng: plek.lng }, radius: plek.zoekBij ? 30 : 300, preference: g.StreetViewPreference.NEAREST, sources: [g.StreetViewSource.GOOGLE] };
+    const dienst = new g.StreetViewService();
+    const toon = (data, status) => {
         if (status === "OK") {
           panorama.setPano(data.location.pano);
           const richting = plek.kijkrichting ?? g.geometry.spherical.computeHeading(data.location.latLng, new g.LatLng(plek.lat, plek.lng));
@@ -593,8 +593,10 @@ Eigen.start(function () {
           $("pano").hidden = true; $("pano-leeg").hidden = false;
           $("leeg-hint").textContent = "Voor deze ronde laadt geen Street View-beeld. Stop de ronde en ga door naar de volgende.";
         }
-      }
-    );
+      };
+    // Google haalt soms een beeld weg. Dan pakken we het dichtstbijzijnde beeld bij dezelfde plek.
+    if (plek.beeldId) dienst.getPanorama({ pano: plek.beeldId }, (d, s) => (s === "OK" ? toon(d, s) : dienst.getPanorama(buurt, toon)));
+    else dienst.getPanorama(buurt, toon);
   }
 
   // ---------- Onthulling na een ronde ----------
