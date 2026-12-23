@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kies een plek · Verdwaald met Kerst</title>
+<link rel="stylesheet" href="stijl.css">
+<style>
+  /* Plekkenkiezer voor het maakscherm van de deelversie. Staat hier omdat de Google-sleutel alleen op dit adres werkt. */
+  html, body { height: 100%; }
+  body { display: grid; grid-template-rows: auto 1fr auto; font-size: 16px; overflow: hidden; }
+  form { display: flex; gap: 10px; padding: 12px 14px; }
+  input { flex: 1; min-width: 0; font: 700 1rem Nunito, system-ui, sans-serif; min-height: 46px; padding: 0 1em; border: 1px solid var(--lijn); border-radius: 12px; background: rgba(255,255,255,.08); color: var(--tekst); }
+  input::placeholder { color: var(--zacht); opacity: 1; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--goud); outline-offset: 2px; }
+  .knop { min-height: 46px; padding: 0 1.4em; font-size: 1rem; }
+  main { display: grid; grid-template-columns: 2fr 3fr; min-height: 0; position: relative; }
+  main > div { position: relative; min-height: 0; background: #0b1220; }
+  #kaart, #straat { position: absolute; inset: 0; }
+  #leeg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--zacht); font-weight: 700; line-height: 1.5; background: #0b1220; z-index: 2; }
+  #leeg[hidden] { display: none; }
+  #treffers { position: absolute; z-index: 5; left: 14px; right: 40%; top: 0; margin: 0; padding: 6px; list-style: none; border-radius: 12px; background: #141c2e; box-shadow: 0 12px 40px rgba(0,0,0,.6); max-height: 70%; overflow: auto; }
+  #treffers[hidden] { display: none; }
+  #treffers button { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 8px; background: none; color: var(--tekst); font: 600 .95rem/1.35 Nunito, system-ui, sans-serif; cursor: pointer; }
+  #treffers button:hover, #treffers button:focus { background: rgba(255,255,255,.1); }
+  footer { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 12px 14px; }
+  #info { color: var(--zacht); line-height: 1.35; }
+  #info b { color: var(--tekst); }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; grid-template-rows: 2fr 3fr; } #treffers { right: 14px; } }
+</style>
+</head>
+<body>
+<form id="zoek"><input id="q" autocomplete="off" aria-label="Zoek een plek" placeholder="Zoek een plek, of plak een link uit Google Maps"><button class="knop">Zoek</button></form>
+<main>
+  <div><div id="kaart"></div></div>
+  <div><div id="straat"></div><div id="leeg">Zoek een plek of klik op de kaart.<br>Blauwe lijnen en stippen: daar is Street View.</div></div>
+  <ul id="treffers" hidden></ul>
+</main>
+<footer><span id="info" role="status">Draai en loop rond tot het beeld is zoals de teams het moeten zien.</span><button class="knop" id="klaar" disabled>Deze plek gebruiken</button></footer>
+<script src="config.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  let kaart, straat, speld, sv, doel = null, naam = "", beginPlek = null, volgnr = 0;
+  const zeg = (html) => { $("info").innerHTML = html; };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const boven = (m) => window.parent.postMessage(Object.assign({ kerstquiz: true }, m), "*");
+
+  window.gm_authFailure = () => zeg("Google Maps geeft geen toegang. Probeer het later opnieuw.");
+  window.__klaar = () => {
+    const g = google.maps;
+    kaart = new g.Map($("kaart"), { center: { lat: 30, lng: 8 }, zoom: 2, streetViewControl: false, mapTypeControl: false, fullscreenControl: false, clickableIcons: false, gestureHandling: "greedy" });
+    new g.StreetViewCoverageLayer().setMap(kaart);
+    sv = new g.StreetViewService();
+    straat = new g.StreetViewPanorama($("straat"), { visible: false, addressControl: false, fullscreenControl: false, motionTracking: false, motionTrackingControl: false });
+    speld = new g.Marker({ map: kaart, visible: false });
+    kaart.addListener("click", (e) => { naam = ""; naar(e.latLng.lat(), e.latLng.lng()); });
+    if (beginPlek) open(beginPlek);
+    boven({ type: "kiezer-klaar" });
+  };
+  function toonBeeld(d, kijk) {
+    straat.setPano(d.location.pano); straat.setPov(kijk); straat.setZoom(0); straat.setVisible(true);
+    const nr = volgnr;
+    setTimeout(() => { if (nr === volgnr && straat.getPano() === d.location.pano) straat.setPov(kijk); }, 700);
+    $("leeg").hidden = true; $("klaar").disabled = false;
+    zeg(`${naam ? `<b>${esc(naam)}</b><br>` : ""}Draai en loop rond tot het beeld is zoals de teams het moeten zien.`);
+  }
+  async function naar(lat, lng, zoom) {
+    const g = google.maps, nr = ++volgnr;
+    doel = { lat, lng };
+    speld.setPosition(doel); speld.setVisible(true);
+    if (zoom) { kaart.setCenter(doel); kaart.setZoom(zoom); }
+    // Eerst officiële beelden vlakbij, dan foto's van bezoekers, dan steeds iets verder weg.
+    for (const [radius, bron] of [[80, "GOOGLE"], [80, "DEFAULT"], [300, "GOOGLE"], [1000, "DEFAULT"]]) {
+      try {
+        const { data } = await sv.getPanorama({ location: doel, radius, preference: g.StreetViewPreference.NEAREST, sources: [g.StreetViewSource[bron]] });
+        if (nr !== volgnr) return;
+        return toonBeeld(data, { heading: g.geometry.spherical.computeHeading(data.location.latLng, new g.LatLng(doel)), pitch: 5 });
+      } catch {}
+      if (nr !== volgnr) return;
+    }
+    straat.setVisible(false); $("leeg").hidden = false; $("klaar").disabled = true;
+    zeg("Hier is geen Street View. Klik op een blauwe lijn of stip in de buurt.");
+  }
+  async function open(p) {
+    naam = p.naam || "";
+    if (!Number.isFinite(p.lat)) { $("q").value = naam; $("q").focus(); return; }
+    const nr = ++volgnr;
+    doel = { lat: p.lat, lng: p.lng };
+    speld.setPosition(doel); speld.setVisible(true); kaart.setCenter(doel); kaart.setZoom(15);
+    try {
+      const g = google.maps;
+      const { data } = await sv.getPanorama(p.beeldId ? { pano: p.beeldId } : { location: p.zoekBij ? { lat: p.zoekBij[0], lng: p.zoekBij[1] } : doel, radius: p.zoekBij ? 30 : 300, preference: g.StreetViewPreference.NEAREST, sources: [g.StreetViewSource.GOOGLE] });
+      if (nr === volgnr) toonBeeld(data, { heading: p.kijkrichting ?? g.geometry.spherical.computeHeading(data.location.latLng, new g.LatLng(doel)), pitch: p.kijkhoogte ?? 5 });
+    } catch { if (nr === volgnr) naar(p.lat, p.lng); }
+  }
+  // Coördinaten uit een Google Maps-link ("!3d..!4d.." is de speld zelf, "@.." het midden van de kaart) of los getypt.
+  function coordinaten(t) {
+    const m = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || t.match(/[?&](?:q|ll|query)=(-?\d+\.\d+),(-?\d+\.\d+)/) || t.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+    return m ? [Number(m[1]), Number(m[2])] : null;
+  }
+  $("zoek").onsubmit = async (e) => {
+    e.preventDefault();
+    const t = $("q").value.trim(); if (!t || !kaart) return;
+    $("treffers").hidden = true;
+    const c = coordinaten(t);
+    if (c) { naam = ""; return naar(c[0], c[1], 17); }
+    if (/^https?:/.test(t)) return zeg("In deze link staat geen plek. Open hem in de browser en kopieer daar het lange adres uit de adresbalk.");
+    zeg("Zoeken…");
+    let l = [];
+    try { l = await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=nl&q=" + encodeURIComponent(t))).json(); }
+    catch { return zeg("Zoeken lukt nu niet. Klik op de kaart of plak een link uit Google Maps."); }
+    l = l.filter((x, i) => l.findIndex((y) => y.display_name === x.display_name) === i);
+    if (!l.length) return zeg("Niets gevonden. Probeer het korter, bijvoorbeeld alleen de naam en de plaats, of plak een link uit Google Maps.");
+    const kies = (x) => { $("treffers").hidden = true; naam = x.display_name.split(",").slice(0, 2).join(","); naar(Number(x.lat), Number(x.lon), 17); };
+    if (l.length === 1) return kies(l[0]);
+    $("treffers").innerHTML = l.map((x, i) => `<li><button type="button" data-i="${i}">${esc(x.display_name)}</button></li>`).join("");
+    $("treffers").onclick = (ev) => { const b = ev.target.closest("[data-i]"); if (b) kies(l[b.dataset.i]); };
+    $("treffers").hidden = false; $("treffers").querySelector("button").focus();
+    zeg("Welke bedoel je? Zoekresultaten © OpenStreetMap");
+  };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!$("treffers").hidden) $("treffers").hidden = true; else boven({ type: "kiezer-dicht" }); } });
+  $("klaar").onclick = () => {
+    const g = google.maps, p = straat.getPosition(), k = straat.getPov(); if (!p) return;
+    // Het goede antwoord is de gezochte plek; is er ver van weggelopen, dan de plek van het beeld.
+    const ver = g.geometry.spherical.computeDistanceBetween(p, new g.LatLng(doel)) > 300;
+    const rond = (x, n) => Number(x.toFixed(n));
+    boven({ type: "plek-gekozen", plek: { lat: rond(ver ? p.lat() : doel.lat, 6), lng: rond(ver ? p.lng() : doel.lng, 6), beeldId: straat.getPano(), kijkrichting: Math.round(k.heading), kijkhoogte: Math.round(k.pitch) }, naam });
+  };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || !e.data || !e.data.kerstquiz || e.data.type !== "kiezer-begin") return;
+    beginPlek = e.data.plek || {}; if (kaart) open(beginPlek);
+  });
+  boven({ type: "kiezer-er" });
+  const s = document.createElement("script");
+  s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(SPEL_CONFIG.googleMapsKey) + "&v=weekly&libraries=geometry&callback=__klaar";
+  s.onerror = () => zeg("Google Maps laadt niet. Is er internet?");
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>

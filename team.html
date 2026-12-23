@@ -401,7 +401,7 @@
       return;
     }
     $("aftel").classList.remove("aan"); vorigAftel = null;
-    const totaal = cfg.rondeSeconden * 1000;
+    const totaal = (staat.duur || cfg.rondeSeconden) * 1000;
     const restMs = Math.max(0, eindigtOp - Date.now());
     const rest = Math.ceil(restMs / 1000);
     $("tijd").textContent = rest;
