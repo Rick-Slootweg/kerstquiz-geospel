@@ -117,6 +117,16 @@
   .rij.wacht .pt { color: var(--zacht); }
 
   /* ---------- Einde ---------- */
+  /* Zeven tot tien deelnemers: lagere rijen, zodat iedereen naast de kaart past. */
+  .rijen:has(.rij:nth-child(7)) { gap: 0.7vh; }
+  .rijen:has(.rij:nth-child(7)) .rij { padding: 0 1rem; min-height: 6.6vh; border-radius: 10px; grid-template-columns: auto minmax(0, 1fr) auto; align-content: center; }
+  .rijen:has(.rij:nth-child(7)) .rij .naam { font-size: 2.6vh; line-height: 1.1; }
+  .rijen:has(.rij:nth-child(7)) .rij .pt { font-size: 3vh; }
+  .rijen:has(.rij:nth-child(7)) .rij .af { font-size: 1.9vh; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rijen:has(.rij:nth-child(7)) .rij .tot { font-size: 1.9vh; }
+  .paneel:has(.rij:nth-child(7)) { padding-top: 2.2rem; }
+  .paneel:has(.rij:nth-child(7)) h2 { font-size: min(3rem, 5vh); }
+  .paneel:has(.rij:nth-child(7)) .weetje { min-height: 0; margin-bottom: 1.4vh; font-size: 1.25rem; line-height: 1.35; }
   #einde { display: none; }
   #einde.aan { display: grid; place-items: center; text-align: center; }
   .einde-binnen { width: min(1100px, 86vw); }
@@ -131,6 +141,13 @@
   .stand .plaats { font-family: Fraunces, serif; font-size: 2rem; color: var(--zacht); }
   .stand .naam { font-size: 1.6rem; }
   .stand .pt { font-size: 2rem; }
+  .efoto { box-sizing: border-box; width: 1.9em; height: 1.9em; border-radius: 50%; object-fit: cover; border: .13em solid var(--k); }
+  .stand .efoto { font-size: 2.6vh; }
+  .efoto.leeg { display: grid; place-items: center; flex: none; background: var(--k); color: #10141d; font-weight: 900; line-height: 1; }
+  .winnaar .efoto { display: block; margin: 0 auto 1.2vh; font-size: min(11vh, 6.4vw); border-width: .06em; }
+  .stand.veel { gap: 0.6vh; margin-top: 1.2vh; }
+  .stand.veel .rij { min-height: 4.6vh; padding: 0 1.1rem; border-radius: 10px; }
+  .stand.veel :is(.naam, .pt, .plaats) { font-size: 2.7vh; line-height: 1.1; }
   .einde-voet { margin-top: 2.4rem; opacity: 0; transition: opacity 600ms; }
   .einde-voet.klaar { opacity: 1; }
 
@@ -924,12 +941,13 @@ Eigen.start(function () {
     bolLeeg(); bolTextuur(false); draai(1.2);
     if (bol) bol.pointOfView({ lat: 20, lng: 10, altitude: 2.4 }, 1500);
     $("winnaar").innerHTML = ""; $("stand").innerHTML = ""; $("spanning").textContent = "";
-    $("einde-voet").classList.remove("klaar");
+    $("einde-voet").classList.remove("klaar"); $("stand").classList.toggle("veel", st.teams.length > 6);
 
+    const foto = (t) => { try { return window.parent.fotoVan(t.id) || ""; } catch { return ""; } };
     function standRij(t, plaats, direct) {
       const el = document.createElement("div");
       el.className = "rij";
-      el.innerHTML = `<span class="plaats">${plaats}</span><span class="stip" style="background:${t.kleur};color:${t.kleur}"></span><span class="naam">${S.esc(t.naam)}</span><span class="pt">0</span>`;
+      el.innerHTML = `<span class="plaats">${plaats}</span>${foto(t) ? `<img class="efoto" src="${S.esc(foto(t))}" alt="" style="--k:${t.kleur}">` : `<span class="efoto leeg" style="--k:${t.kleur}">${S.esc(t.naam.trim()[0] || "").toUpperCase()}</span>`}<span class="naam">${S.esc(t.naam)}</span><span class="pt">0</span>`;
       $("stand").prepend(el);
       if (direct) el.querySelector(".pt").textContent = S.getal(t.totaal);
       else telOp(el.querySelector(".pt"), t.totaal, 1000, S.getal);
@@ -938,7 +956,7 @@ Eigen.start(function () {
       const w = rang[0];
       if (!w) return;
       $("spanning").textContent = "";
-      $("winnaar").innerHTML = `<div><h1 style="--k:${w.kleur}">${S.esc(w.naam)}</h1><div class="score">${S.getal(w.totaal)} punten</div></div>`;
+      $("winnaar").innerHTML = `<div>${foto(w) ? `<img class="efoto" src="${S.esc(foto(w))}" alt="" style="--k:${w.kleur}">` : ""}<h1 style="--k:${w.kleur}">${S.esc(w.naam)}</h1><div class="score">${S.getal(w.totaal)} punten</div></div>`;
       const kleuren = [w.kleur, "#f0c27b", "#ffffff"];
       const eind = Date.now() + 4500;
       (function kanon() {

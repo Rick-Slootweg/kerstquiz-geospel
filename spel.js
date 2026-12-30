@@ -1,6 +1,6 @@
 // Gedeelde code voor het grote scherm en de telefoons.
 (function () {
-  const TEAMKLEUREN = ["#ff6b6b", "#4ade80", "#60a5fa", "#c084fc", "#22d3ee", "#f472b6"];
+  const TEAMKLEUREN = ["#ff6b6b", "#4ade80", "#60a5fa", "#c084fc", "#22d3ee", "#f472b6", "#f2e15a", "#ffa927", "#e9edf2", "#c98b4b"];
   const MAX_PUNTEN = 5000;
 
   // Afstand in km tussen twee punten op aarde.
